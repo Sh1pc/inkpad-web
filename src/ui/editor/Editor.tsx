@@ -3,6 +3,7 @@ import { CanvasEngine } from '../../engine/engine';
 import { DocumentSession } from '../../history/session';
 import { prefs, repository, toolSettings } from '../../state/services';
 import { styleOf } from '../../state/toolSettings';
+import { radial } from '../../tools/radialStore';
 import { toolById } from '../../tools/registry';
 import { useSubscribe } from '../hooks';
 import { PANELS } from './panels';
@@ -48,6 +49,8 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
           session.hold(active);
         },
         viewportChanged: (v) => setZoom(v.scale),
+        scratchOut: () => prefs.get().scratchOut,
+        radial,
       },
       { desynchronized: prefs.get().desynchronized },
     );

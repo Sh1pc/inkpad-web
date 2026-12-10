@@ -22,6 +22,8 @@ export interface ToolEnv {
   commit(cmd: EditCommand): void;
   /** Draws on the top layer in page coordinates, replacing what was there; null clears. */
   overlay(draw: ((ctx: CanvasRenderingContext2D) => void) | null): void;
+  /** A zigzag drawn over ink erases it (setting). */
+  readonly scratchOut?: boolean;
 }
 
 export interface LiveInkHandle {
@@ -36,6 +38,8 @@ export interface ToolSession {
   end(): void;
   /** The interaction turned out to be a finger gesture: discard. */
   cancel(): void;
+  /** Holding still must not open the radial menu (e.g. a selection is being dragged). */
+  readonly noLongPress?: boolean;
 }
 
 export interface ToolDefinition {
@@ -48,5 +52,7 @@ export interface ToolDefinition {
   /** slider range of the width */
   readonly widthRange: readonly [number, number];
   readonly hasColor: boolean;
+  /** false = no width slider */
+  readonly hasWidth?: boolean;
   begin(env: ToolEnv, first: InkPoint): ToolSession;
 }

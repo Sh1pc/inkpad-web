@@ -2,6 +2,8 @@
 import { argb } from '../model/color';
 import { partialEraser, strokeEraser } from './eraser';
 import { inkTool } from './inkTool';
+import { lasso } from './lasso';
+import { laser } from './laser';
 import type { ToolDefinition } from './types';
 
 export const TOOLS: readonly ToolDefinition[] = [
@@ -35,6 +37,8 @@ export const TOOLS: readonly ToolDefinition[] = [
   }),
   strokeEraser,
   partialEraser,
+  lasso,
+  laser,
 ];
 
 export const toolById = (id: string): ToolDefinition => TOOLS.find((t) => t.id === id) ?? TOOLS[0]!;
