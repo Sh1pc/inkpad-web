@@ -1,6 +1,7 @@
 /** The "finished strokes" layer: paper + committed ink, drawn through the tile cache. */
 import { inflate, strokeBounds } from '../ink/geometry';
-import type { Page } from '../model/types';
+import type { BackgroundRef, Page } from '../model/types';
+import { backgroundKey, type PageImages } from '../pdf/pageImages';
 import { layoutPages, type PageLayout } from './layout';
 import { drawPaper, paperColor } from './paper';
 import { StrokeIndex } from './strokeIndex';
@@ -14,11 +15,28 @@ export class Scene {
   private indexes: StrokeIndex[] = [];
   private dark = false;
   private minStep = 0;
+  /** pictures for PDF / image pages */
+  backgrounds: PageImages | null = null;
   private readonly tiles = new TileCache((ctx, l, t, size) => this.paintRegion(ctx, l, t, size));
 
   setDark(dark: boolean): void {
     if (dark === this.dark) return;
     this.dark = dark;
+    this.tiles.clear();
+  }
+
+  /** Repaints the pages that show this picture. */
+  backgroundLoaded(ref: BackgroundRef): void {
+    const key = backgroundKey(ref);
+    this.pages.forEach((p, i) => {
+      if (!p.background || backgroundKey(p.background) !== key) return;
+      const top = this.layout.tops[i]!;
+      this.tiles.invalidate(0, top, p.width, top + p.height);
+    });
+  }
+
+  /** Drops all tiles: iPadOS may empty canvases while the app is in the background. */
+  repaint(): void {
     this.tiles.clear();
   }
 
@@ -48,7 +66,7 @@ export class Scene {
         this.tiles.update(r.left, r.top + top, r.right, r.bottom + top, (ctx) => {
           ctx.translate(0, top);
           this.clipToPage(ctx, after);
-          paintStroke(ctx, s, this.dark);
+          paintStroke(ctx, s, this.dark && !after.background);
         });
       }
       return;
@@ -73,6 +91,7 @@ export class Scene {
     const oy = Math.round(v.offsetY * dpr);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
+    this.keepVisible((-oy - TILE) / scale, (height - oy + TILE) / scale);
     for (let ty = Math.floor(-oy / TILE); ty * TILE + oy < height; ty++)
       for (let tx = Math.floor(-ox / TILE); tx * TILE + ox < width; tx++)
         ctx.drawImage(this.tiles.get(tx, ty), tx * TILE + ox, ty * TILE + oy);
@@ -80,6 +99,22 @@ export class Scene {
 
   dispose(): void {
     this.tiles.clear();
+  }
+
+  private keepVisible(top: number, bottom: number): void {
+    this.backgrounds?.keepVisible(
+      this.pages.flatMap((p, i) => {
+        const pageTop = this.layout.tops[i]!;
+        return p.background && pageTop < bottom && pageTop + p.height > top ? [p.background] : [];
+      }),
+    );
+  }
+
+  /** A PDF page is a light sheet even in the dark theme, and while it is still loading. */
+  private drawBackground(ctx: CanvasRenderingContext2D, page: Page, ref: BackgroundRef): void {
+    const wanted = Math.ceil((page.width * ctx.getTransform().a) / 620) * 620;
+    const picture = this.backgrounds?.get(ref, Math.min(2480, wanted));
+    if (picture) ctx.drawImage(picture, 0, 0, page.width, page.height);
   }
 
   private clipToPage(ctx: CanvasRenderingContext2D, page: Page): void {
@@ -105,10 +140,12 @@ export class Scene {
       ctx.save();
       ctx.translate(0, pageTop);
       this.clipToPage(ctx, page);
-      ctx.fillStyle = paperColor(this.dark);
+      const dark = this.dark && !page.background;
+      ctx.fillStyle = paperColor(dark);
       ctx.fillRect(region.left, region.top, region.right - region.left, region.bottom - region.top);
-      drawPaper(ctx, page.template, region, this.dark, !infinite, this.minStep);
-      for (const s of this.indexes[i]!.query(region)) paintStroke(ctx, s, this.dark);
+      if (page.background) this.drawBackground(ctx, page, page.background);
+      else drawPaper(ctx, page.template, region, dark, !infinite, this.minStep);
+      for (const s of this.indexes[i]!.query(region)) paintStroke(ctx, s, dark);
       ctx.restore();
     });
   }

@@ -9,6 +9,7 @@ import type { FileStore, FileWrite } from './fileStore';
 
 const LIBRARY = 'library.json';
 const pagePath = (id: string) => `pages/${id}.inkp`;
+const assetPath = (name: string) => `assets/${name}`;
 const utf8 = new TextEncoder();
 
 export type PageEncoder = (page: Page) => Promise<Uint8Array>;
@@ -162,6 +163,48 @@ export class NotebookRepository {
       files: [{ path: pagePath(page.id), data }],
     }));
     return page;
+  }
+
+  readAsset(name: string): Promise<Uint8Array | null> {
+    return this.store.read(assetPath(name));
+  }
+
+  /** A notebook whose pages show the pages of a PDF; the file is stored once as an asset. */
+  async createPdfNotebook(title: string, pdf: Uint8Array, sizes: readonly { width: number; height: number }[]): Promise<Notebook> {
+    if (sizes.length === 0) throw new Error('В PDF нет страниц');
+    await this.load();
+    const file = `${newId()}.pdf`;
+    const pages: Page[] = sizes.map(({ width, height }, i) => ({
+      ...emptyPage(newId(), 'BLANK'),
+      width,
+      height,
+      background: { pdfFile: file, pdfPageIndex: i, imageFile: null },
+    }));
+    const writes = await Promise.all(pages.map(async (p) => ({ path: pagePath(p.id), data: await this.encode(p) })));
+    const now = this.clock();
+    const notebook = normalizeNotebook({
+      id: newId(),
+      title,
+      coverColor: COVER_COLORS[this.lib.notebooks.length % COVER_COLORS.length]!,
+      template: 'BLANK',
+      pageIds: pages.map((p) => p.id),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await this.commit((lib) => ({
+      lib: { ...lib, notebooks: [...lib.notebooks, notebook] },
+      files: [{ path: assetPath(file), data: pdf }, ...writes],
+    }));
+    return notebook;
+  }
+
+  /** Stores the PDF shown beside a notebook. */
+  setSidePdf(notebookId: string, pdf: Uint8Array): Promise<void> {
+    const file = `${newId()}.pdf`;
+    return this.commit((lib) => ({
+      lib: updateNotebook(lib, notebookId, (n) => ({ ...n, sidePdf: file })),
+      files: [{ path: assetPath(file), data: pdf }],
+    }));
   }
 
   async exportBackup(): Promise<Uint8Array> {

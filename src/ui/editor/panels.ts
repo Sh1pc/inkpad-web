@@ -2,9 +2,13 @@
 import type { FunctionComponent } from 'preact';
 import { BrushPanel } from './BrushPanel';
 import type { EditorContext } from './context';
+import { PdfPane } from './PdfPane';
+import { SendSheet } from './SendSheet';
 import { TopBar } from './TopBar';
 
 export const PANELS: readonly { id: string; component: FunctionComponent<EditorContext> }[] = [
   { id: 'top', component: TopBar },
   { id: 'brush', component: BrushPanel },
+  { id: 'pdf', component: PdfPane },
+  { id: 'send', component: SendSheet },
 ];

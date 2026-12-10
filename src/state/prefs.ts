@@ -4,6 +4,8 @@ export interface Prefs {
   readonly fingerDraw: boolean;
   readonly predict: boolean;
   readonly desynchronized: boolean;
+  /** side of the PDF opened next to the notes */
+  readonly pdfSide: 'left' | 'right';
 }
 
-export const defaultPrefs: Prefs = { theme: 'system', fingerDraw: false, predict: true, desynchronized: true };
+export const defaultPrefs: Prefs = { theme: 'system', fingerDraw: false, predict: true, desynchronized: true, pdfSide: 'left' };

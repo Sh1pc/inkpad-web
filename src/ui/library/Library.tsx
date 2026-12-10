@@ -7,6 +7,7 @@ import { repository } from '../../state/services';
 import { Dialog, Icon, ICONS, IconButton } from '../components';
 import { useStore, useSubscribe } from '../hooks';
 import { toggleTheme } from '../theme';
+import { FileActions } from './FileActions';
 import { NewNotebookDialog } from './NewNotebookDialog';
 
 export function Library({ dark, open }: { dark: boolean; open(id: string): void }) {
@@ -44,6 +45,7 @@ export function Library({ dark, open }: { dark: boolean; open(id: string): void 
       <header>
         <h1>Inkpad</h1>
         <IconButton icon={ICONS.theme} title="Светлая / тёмная тема" onClick={() => toggleTheme(dark)} />
+        <FileActions open={open} />
         <button class="button primary" onClick={() => setCreating(true)}>
           <Icon path={ICONS.plus} /> Новая тетрадь
         </button>

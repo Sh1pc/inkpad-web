@@ -1,6 +1,7 @@
 /** Canvas engine: owns the layers, routes pen / finger / mouse input, keeps the viewport. No UI framework. */
 import type { EditCommand } from '../history/commands';
 import type { Page, ToolType } from '../model/types';
+import type { PageImages } from '../pdf/pageImages';
 import type { ToolDefinition, ToolEnv, ToolSession, ToolStyle } from '../tools/types';
 import { Gestures } from './gestures';
 import { createLayers, type Layers } from './layers';
@@ -58,8 +59,13 @@ export class CanvasEngine {
   constructor(
     private readonly container: HTMLElement,
     private readonly host: EngineHost,
-    options: { desynchronized?: boolean } = {},
+    private readonly options: { desynchronized?: boolean; backgrounds?: PageImages } = {},
   ) {
+    this.scene.backgrounds = options.backgrounds ?? null;
+    options.backgrounds?.subscribe((ref) => {
+      this.scene.backgroundLoaded(ref);
+      this.requestRender();
+    });
     this.layers = createLayers(container, options.desynchronized ?? true);
     this.ink = new LiveInk(this.layers.liveGroup, this.layers.live, this.layers.tip);
     this.listen();
@@ -116,6 +122,7 @@ export class CanvasEngine {
     cancelAnimationFrame(this.frame);
     if (this.settle) clearTimeout(this.settle);
     this.scene.dispose();
+    this.options.backgrounds?.dispose();
     this.layers.dispose();
   }
 
@@ -172,6 +179,15 @@ export class CanvasEngine {
     on('wheel', (e) => this.wheel(e));
     for (const type of ['touchstart', 'touchmove', 'touchend', 'contextmenu'] as const) on(type, (e) => e.preventDefault());
     el.addEventListener('gesturestart', (e) => e.preventDefault(), { signal });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState !== 'visible') return;
+        this.scene.repaint();
+        this.render();
+      },
+      { signal },
+    );
   }
 
   private down(e: PointerEvent): void {
@@ -243,10 +259,10 @@ export class CanvasEngine {
     return {
       page,
       style,
-      dark: this.dark,
+      dark: this.dark && !page.background,
       scale: v.scale,
       startInk: (tool: ToolType) => {
-        this.ink.begin(tool, style.color, style.width, this.dark, transform);
+        this.ink.begin(tool, style.color, style.width, this.dark && !page.background, transform);
         return this.ink;
       },
       preview: (shown) => {
