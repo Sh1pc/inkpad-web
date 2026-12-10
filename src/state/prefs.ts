@@ -4,6 +4,8 @@ export interface Prefs {
   readonly fingerDraw: boolean;
   readonly predict: boolean;
   readonly desynchronized: boolean;
+  /** a zigzag drawn over ink erases it */
+  readonly scratchOut: boolean;
 }
 
-export const defaultPrefs: Prefs = { theme: 'system', fingerDraw: false, predict: true, desynchronized: true };
+export const defaultPrefs: Prefs = { theme: 'system', fingerDraw: false, predict: true, desynchronized: true, scratchOut: true };

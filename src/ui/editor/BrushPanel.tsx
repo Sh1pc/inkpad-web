@@ -4,12 +4,14 @@ import { toolSettings } from '../../state/services';
 import { styleOf, withColor, withOpacity, withWidth } from '../../state/toolSettings';
 import { toolById } from '../../tools/registry';
 import { useStore } from '../hooks';
+import { ScratchToggle } from './ScratchToggle';
 
 export function BrushPanel() {
   const s = useStore(toolSettings);
   const tool = toolById(s.tool);
   const style = styleOf(s);
   const [min, max] = tool.widthRange;
+  if (tool.hasWidth === false && !tool.hasColor) return null;
   return (
     <aside class="brush-panel glass">
       <label>
@@ -18,6 +20,7 @@ export function BrushPanel() {
           onInput={(e) => toolSettings.set((v) => withWidth(v, Number(e.currentTarget.value)))} />
         <small>{style.width}</small>
       </label>
+      {tool.kind === 'ink' && <ScratchToggle />}
       {tool.hasColor && (
         <>
           <label>

@@ -3,8 +3,14 @@ import type { FunctionComponent } from 'preact';
 import { BrushPanel } from './BrushPanel';
 import type { EditorContext } from './context';
 import { TopBar } from './TopBar';
+import { Minimap } from './Minimap';
+import { RadialMenu } from './RadialMenu';
+import { SelectionPanel } from './SelectionPanel';
 
 export const PANELS: readonly { id: string; component: FunctionComponent<EditorContext> }[] = [
   { id: 'top', component: TopBar },
   { id: 'brush', component: BrushPanel },
+  { id: 'minimap', component: Minimap },
+  { id: 'selection', component: SelectionPanel },
+  { id: 'radial', component: RadialMenu },
 ];

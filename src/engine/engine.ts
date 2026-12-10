@@ -5,6 +5,7 @@ import type { ToolDefinition, ToolEnv, ToolSession, ToolStyle } from '../tools/t
 import { Gestures } from './gestures';
 import { createLayers, type Layers } from './layers';
 import { pageAt } from './layout';
+import { LongPress } from './longPress';
 import { LiveInk } from './liveInk';
 import { toInkPoint, type PointerFrame } from './pointer';
 import { Scene } from './scene';
@@ -22,6 +23,10 @@ export interface EngineHost {
   /** true while a pen or finger is writing (used to postpone saving) */
   writing(active: boolean): void;
   viewportChanged(v: Viewport): void;
+  /** A zigzag over ink erases it. */
+  scratchOut?(): boolean;
+  /** Pen or finger held still: coordinates are CSS px inside the canvas. Without it long press does nothing. */
+  radial?(phase: 'open' | 'move' | 'release' | 'cancel', x: number, y: number): void;
 }
 
 interface Writing {
@@ -36,6 +41,9 @@ interface Writing {
 const GESTURE_GRACE_MS = 250;
 const MARGIN = 16;
 const TOP_MARGIN = 76;
+/** Wider contacts are a palm, not a finger (CSS px). */
+const MAX_FINGERTIP = 70;
+const isFingertip = (e: PointerEvent) => Math.max(e.width, e.height) < MAX_FINGERTIP;
 
 export class CanvasEngine {
   private readonly layers: Layers;
@@ -54,6 +62,10 @@ export class CanvasEngine {
   private frame = 0;
   private settle: ReturnType<typeof setTimeout> | null = null;
   private fitted = false;
+  private readonly press = new LongPress();
+  /** pointer that drives the open radial menu */
+  private menuPointer: number | null = null;
+  private readonly viewListeners = new Set<() => void>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -73,6 +85,39 @@ export class CanvasEngine {
     return this.view;
   }
 
+  /** Canvas size in CSS px. */
+  get size(): { width: number; height: number } {
+    return { width: this.width, height: this.height };
+  }
+
+  /** Called whenever the view pans, zooms or resizes. */
+  onViewport(listener: () => void): () => void {
+    this.viewListeners.add(listener);
+    return () => void this.viewListeners.delete(listener);
+  }
+
+  /** Where the page's top-left corner is on screen, and the zoom. */
+  pageOrigin(pageId: string): { x: number; y: number; scale: number } | null {
+    const top = this.scene.layout.tops[this.host.pages().findIndex((p) => p.id === pageId)];
+    if (top === undefined) return null;
+    return { x: this.view.offsetX, y: this.view.offsetY + top * this.view.scale, scale: this.view.scale };
+  }
+
+  /** The page in the middle of the screen and that point in page coordinates. */
+  screenCenter(): { pageId: string; x: number; y: number } | null {
+    const [x, docY] = toDoc(this.view, this.width / 2, this.height / 2);
+    const index = pageAt(this.scene.layout, docY);
+    const page = this.host.pages()[index];
+    return page ? { pageId: page.id, x, y: docY - this.scene.layout.tops[index]! } : null;
+  }
+
+  /** Moves the view so that the document point (x, y) is in the middle. */
+  centerOn(x: number, y: number): void {
+    const { scale } = this.view;
+    this.setViewport({ scale, offsetX: this.width / 2 - x * scale, offsetY: this.height / 2 - y * scale });
+    this.requestRender();
+  }
+
   /** Call after the document changed. */
   refresh(): void {
     this.scene.setPages(this.host.pages());
@@ -89,7 +134,7 @@ export class CanvasEngine {
   setViewport(v: Viewport): void {
     const l = this.scene.layout;
     this.view = l.infinite ? v : clampToContent(v, this.width, this.height, l.width, l.height);
-    this.host.viewportChanged(this.view);
+    this.viewChanged();
   }
 
   /** Fit the page width (paged) or return to the origin at 100% of an A4-wide view (infinite). */
@@ -98,7 +143,7 @@ export class CanvasEngine {
     this.view = l.infinite
       ? { scale: Math.max(0.3, Math.min(1, this.width / 1240)), offsetX: this.view.offsetX, offsetY: this.view.offsetY }
       : fitWidth(this.width, l.width, MARGIN, TOP_MARGIN);
-    this.host.viewportChanged(this.view);
+    this.viewChanged();
     this.render();
   }
 
@@ -111,6 +156,8 @@ export class CanvasEngine {
 
   dispose(): void {
     this.endWriting();
+    this.press.cancel();
+    this.closeMenu('cancel', 0, 0);
     this.abort.abort();
     this.observer.disconnect();
     cancelAnimationFrame(this.frame);
@@ -130,10 +177,15 @@ export class CanvasEngine {
       this.fitted = true;
       if (this.scene.layout.infinite) {
         this.view = { scale: Math.max(0.3, Math.min(1, w / 1240)), offsetX: 0, offsetY: 0 };
-        this.host.viewportChanged(this.view);
+        this.viewChanged();
       } else this.resetView();
-    }
+    } else this.viewChanged();
     this.render();
+  }
+
+  private viewChanged(): void {
+    this.host.viewportChanged(this.view);
+    this.viewListeners.forEach((l) => l());
   }
 
   private render(): void {
@@ -179,6 +231,12 @@ export class CanvasEngine {
     const rect = this.layers.root.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    if (this.menuPointer !== null) {
+      if (e.pointerType !== 'pen') return;
+      this.closeMenu('cancel', 0, 0); // a resting hand opened it; the pen wins
+    }
+    const palm = e.pointerType === 'touch' && this.writingNow?.finger === false;
+    if (!palm) this.press.cancel();
     if (e.pointerType === 'touch') {
       const w = this.writingNow;
       if (w && !w.finger) return; // palm while the pen is writing
@@ -192,13 +250,39 @@ export class CanvasEngine {
       if (!w && !this.gestures.active && this.host.fingerDraws()) {
         this.lastTouch = { x, y };
         this.startWriting(e, rect);
-      } else this.gestures.down(e.pointerId, x, y, e.timeStamp);
+        if (isFingertip(e)) this.armLongPress(e.pointerId, x, y);
+      } else {
+        const alone = !this.gestures.active;
+        this.gestures.down(e.pointerId, x, y, e.timeStamp);
+        if (alone && isFingertip(e)) this.armLongPress(e.pointerId, x, y);
+      }
       return;
     }
     if (e.button !== 0) return;
     this.gestures.reset(); // a resting palm must not scroll while writing
     this.capture(e.pointerId);
     this.startWriting(e, rect);
+    this.armLongPress(e.pointerId, x, y);
+  }
+
+  /** Holding still replaces whatever was starting (a dot, a pan) with the radial menu. */
+  private armLongPress(pointerId: number, x: number, y: number): void {
+    if (!this.host.radial || this.writingNow?.session.noLongPress) return;
+    this.pressPointer = pointerId;
+    this.press.start(x, y, () => {
+      this.cancelWriting();
+      this.gestures.reset();
+      this.menuPointer = pointerId;
+      this.host.radial?.('open', x, y);
+    });
+  }
+
+  private pressPointer = -1;
+
+  private closeMenu(phase: 'release' | 'cancel', x: number, y: number): void {
+    if (this.menuPointer === null) return;
+    this.menuPointer = null;
+    this.host.radial?.(phase, x, y);
   }
 
   private lastTouch = { x: 0, y: 0 };
@@ -245,6 +329,7 @@ export class CanvasEngine {
       style,
       dark: this.dark,
       scale: v.scale,
+      scratchOut: this.host.scratchOut?.() ?? false,
       startInk: (tool: ToolType) => {
         this.ink.begin(tool, style.color, style.width, this.dark, transform);
         return this.ink;
@@ -270,6 +355,13 @@ export class CanvasEngine {
   }
 
   private move(e: PointerEvent): void {
+    if (e.pointerId === this.menuPointer || e.pointerId === this.pressPointer) {
+      const rect = this.layers.root.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (e.pointerId === this.menuPointer) return void this.host.radial?.('move', x, y);
+      this.press.move(x, y);
+    }
     const w = this.writingNow;
     if (w && e.pointerId === w.pointerId) {
       e.preventDefault();
@@ -287,6 +379,11 @@ export class CanvasEngine {
   }
 
   private up(e: PointerEvent): void {
+    if (e.pointerId === this.pressPointer) this.press.cancel();
+    if (e.pointerId === this.menuPointer) {
+      const rect = this.layers.root.getBoundingClientRect();
+      return this.closeMenu(e.type === 'pointercancel' ? 'cancel' : 'release', e.clientX - rect.left, e.clientY - rect.top);
+    }
     if (this.writingNow?.pointerId === e.pointerId) return this.endWriting();
     if (e.pointerType !== 'touch') return;
     const action = this.gestures.up(e.pointerId, e.timeStamp);
