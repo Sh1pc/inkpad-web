@@ -1,0 +1,27 @@
+{
+  "name": "inkpad-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  }
+}

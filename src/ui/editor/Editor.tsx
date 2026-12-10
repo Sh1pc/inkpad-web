@@ -1,0 +1,88 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { CanvasEngine } from '../../engine/engine';
+import { DocumentSession } from '../../history/session';
+import { prefs, repository, toolSettings } from '../../state/services';
+import { styleOf } from '../../state/toolSettings';
+import { toolById } from '../../tools/registry';
+import { useSubscribe } from '../hooks';
+import { PANELS } from './panels';
+
+export function Editor({ id, dark, close }: { id: string; dark: boolean; close(): void }) {
+  const [session, setSession] = useState<DocumentSession | null>(null);
+  const [engine, setEngine] = useState<CanvasEngine | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+  const host = useRef<HTMLDivElement>(null);
+  useSubscribe(session);
+
+  useEffect(() => {
+    let alive = true;
+    DocumentSession.open(repository, id).then(
+      (s) => alive && setSession(s),
+      (e: unknown) => {
+        console.error('Open failed', e);
+        if (alive) setError(e instanceof Error ? e.message : 'Не удалось открыть тетрадь');
+      },
+    );
+    return () => void (alive = false);
+  }, [id]);
+
+  useEffect(() => {
+    if (!session || !host.current) return;
+    const created = new CanvasEngine(
+      host.current,
+      {
+        pages: () => session.pages,
+        commit: (pageId, cmd) => session.commit(pageId, cmd),
+        tool: () => {
+          const s = toolSettings.get();
+          return { def: toolById(s.tool), style: styleOf(s) };
+        },
+        fingerDraws: () => prefs.get().fingerDraw,
+        predict: () => prefs.get().predict,
+        undo: () => session.undo(),
+        redo: () => session.redo(),
+        writing: (active) => {
+          // panels must not swallow the pen while it passes over them
+          document.body.classList.toggle('writing', active);
+          session.hold(active);
+        },
+        viewportChanged: (v) => setZoom(v.scale),
+      },
+      { desynchronized: prefs.get().desynchronized },
+    );
+    const off = session.subscribe(() => created.refresh());
+    const save = () => void session.flush();
+    document.addEventListener('visibilitychange', save);
+    window.addEventListener('pagehide', save);
+    setEngine(created);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', save);
+      window.removeEventListener('pagehide', save);
+      created.dispose();
+      void session.flush();
+      setEngine(null);
+    };
+  }, [session]);
+
+  useEffect(() => engine?.setDark(dark), [engine, dark]);
+
+  if (error) {
+    return (
+      <div class="library">
+        <p class="notice error">{error}</p>
+        <button class="button" onClick={close}>К библиотеке</button>
+      </div>
+    );
+  }
+  return (
+    <div class="editor">
+      <div class="canvas-host" ref={host} />
+      {session && PANELS.map(({ id: key, component: Panel }) => (
+        <Panel key={key} session={session} engine={engine} zoom={zoom} dark={dark} close={close} />
+      ))}
+      {session?.saveError && <p class="notice error toast">{session.saveError}</p>}
+    </div>
+  );
+}

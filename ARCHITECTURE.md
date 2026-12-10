@@ -1,0 +1,59 @@
+# Inkpad Web — архитектура
+
+PWA для iPad (Vite 8, TypeScript, Preact; холст — чистый Canvas 2D). План функций — `PLAN.md`, эталон — Android (`../inkpad`).
+`npm run dev` · `npm test` · `npm run build`. Push в `main` → GitHub Actions → https://sh1pc.github.io/inkpad-web/
+
+## Модули (`src/`)
+
+| Папка | Что там | Зависит от |
+|---|---|---|
+| `model/` | типы (как в Kotlin), цвета ARGB int32, id, чистые операции библиотеки | — |
+| `ink/` | форма штриха и сглаживание — копия Android, менять только вместе с ним | model |
+| `format/` | `.inkp` (`pageCodec`), `.inkpad` (`backup`) | model |
+| `storage/` | `FileStore` (IndexedDB / память), `NotebookRepository`, воркер сжатия | format, model |
+| `history/` | `EditCommand`, `UndoStack`, `DocumentSession` (открытая тетрадь, автосохранение) | storage |
+| `engine/` | холст: слои, тайлы, пространственный индекс, ввод, жесты, viewport | ink, model |
+| `tools/` | инструменты и их реестр | ink, history (типы) |
+| `state/` | настройки (localStorage), синглтоны `repository`, `prefs`, `toolSettings` | — |
+| `ui/` | Preact: `library/`, `editor/` (панели), `styles.css` | всё |
+| `pwa/` | service worker, подсказка установки | — |
+
+## Ключевые интерфейсы
+
+- **Документ**: `Page { id, width, height (0×0 = бесконечный), template, strokes, background }`. Всё неизменяемое:
+  изменение = новый объект. `Stroke.id` — строка с int64; `color` — знаковый ARGB. Незнакомые поля `library.json` сохраняются.
+- **Изменения штрихов** только через `session.commit(pageId, cmd)`, `cmd`: `add | remove | replace` — отмена и сохранение сами.
+  Изменения тетрадей/папок — через `repository` (новый метод = `this.commit(...)`, индекс и файлы пишутся одной транзакцией).
+- **Хранилище**: `FileStore { read, write(writes[]) атомарно, list(prefix) }`, пути как на Android: `library.json`, `pages/<id>.inkp`, `assets/<имя>`.
+  Уже есть `repository.exportBackup()` / `importBackup(bytes)` — кнопок в интерфейсе пока нет.
+- **Движок**: `new CanvasEngine(div, host: EngineHost)`; `refresh()`, `resetView()`, `scrollToPage(i)`, `setDark()`, `viewport`, `setViewport()`.
+  Слои: готовое (тайлы 512×512) / живой штрих + хвост-предсказание / overlay.
+- **Инструмент** (`tools/types.ts`): `ToolDefinition { id, title, icon, kind, defaultStyle, widthRange, hasColor, begin(env, first) }`,
+  `begin` возвращает `ToolSession { move(points, predicted), end(), cancel() }`.
+  `env`: `page`, `style`, `scale`, `dark`, `startInk(type)`, `preview(page)`, `commit(cmd)`, `overlay(draw)`. Координаты — в системе страницы.
+- **Панель**: компонент с пропсами `EditorContext { session, engine, zoom, dark, close }`.
+
+## Как добавить
+
+- **Инструмент** (лассо, фигуры, указка): файл в `tools/`, строка в `TOOLS` (`tools/registry.ts`). Кнопка и настройки появятся сами.
+  Логику (геометрию) — чистыми функциями с тестом. Поиск штрихов в области — `engine/strokeIndex.ts`.
+- **Панель** (мини-карта, миниатюры, оглавление): файл в `ui/editor/`, строка в `PANELS` (`ui/editor/panels.ts`), стили в `styles.css`.
+- **Настройка**: поле в `state/prefs.ts` + значение по умолчанию; читать `useStore(prefs)`.
+- **Жест**: `engine/gestures.ts` (чистый, с тестом), действие — новым методом `EngineHost`.
+- **Фон из PDF/картинки**: рисовать в `Scene.paintRegion` после бумаги; `page.background` уже читается и пишется.
+
+## Правила холста (не ломать — это защита от лагов и пропаж)
+
+- Пока перо на экране: никаких перерисовок Preact по каждой точке, никакого сохранения, дорисовывается только новый отрезок.
+- Готовые штрихи — только через `Scene`/тайлы и кэш `Path2D`; кэши по объекту штриха (`WeakMap`).
+- Брать `getCoalescedEvents`; предсказанные точки рисовать временно, не хранить.
+- `pointercancel` = конец штриха, а не отмена. `touch-action: none` и `preventDefault` на touch-событиях.
+- Canvas ≤ 16,7 Мп; ненужные обнулять (`release`). Во время масштабирования — CSS `transform`, чётко после жеста.
+- Тяжёлое (сжатие, экспорт) — в воркер.
+
+## Ещё нет
+
+Лассо, фигуры, зачёркивание, указка, круговое меню, импорт/экспорт и «Поделиться», кнопки `.inkpad`, папки и поиск,
+мини-карта, миниатюры, оглавление, удаление страниц, PDF рядом, запись звука, раскладка iPhone.
+Не проверено на живом iPad: задержка, наклон/азимут Pencil, `desynchronized`, Scribble.
+Не проверено на настоящем `.inkpad` из Android (тесты — по описанию формата).
