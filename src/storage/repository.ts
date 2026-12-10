@@ -3,8 +3,11 @@ import { buildBackup, readBackup } from '../format/backup';
 import { decodePage, encodePage } from '../format/pageCodec';
 import { COVER_COLORS } from '../model/color';
 import { newId } from '../model/ids';
-import { emptyLibrary, emptyPage, normalizeNotebook, parseLibrary, updateNotebook } from '../model/library';
-import type { LibraryIndex, Notebook, Page, PaperTemplate } from '../model/types';
+import {
+  addFolder, deleteFolder, emptyLibrary, emptyPage, moveNotebooks, normalizeNotebook, parseLibrary, removeNotebooks, renameFolder,
+  reorder, setPinned, updateNotebook,
+} from '../model/library';
+import type { Folder, LibraryIndex, Notebook, Page, PaperTemplate } from '../model/types';
 import type { FileStore, FileWrite } from './fileStore';
 
 const LIBRARY = 'library.json';
@@ -121,9 +124,62 @@ export class NotebookRepository {
   }
 
   deleteNotebook(id: string): Promise<void> {
+    return this.deleteNotebooks([id]);
+  }
+
+  /** Deletes notebooks together with all their pages, in one transaction. */
+  deleteNotebooks(ids: readonly string[]): Promise<void> {
+    const set = new Set(ids);
     return this.commit((lib) => ({
-      lib: { ...lib, notebooks: lib.notebooks.filter((n) => n.id !== id) },
-      files: (lib.notebooks.find((n) => n.id === id)?.pageIds ?? []).map((p) => ({ path: pagePath(p), data: null })),
+      lib: removeNotebooks(lib, set),
+      files: lib.notebooks
+        .filter((n) => set.has(n.id))
+        .flatMap((n) => n.pageIds.map((p) => ({ path: pagePath(p), data: null }))),
+    }));
+  }
+
+  setPinned(ids: readonly string[], pinned: boolean): Promise<void> {
+    const set = new Set(ids);
+    return this.commit((lib) => ({ lib: setPinned(lib, set, pinned) }));
+  }
+
+  moveToFolder(ids: readonly string[], folderId: string | null): Promise<void> {
+    const set = new Set(ids);
+    return this.commit((lib) => ({ lib: moveNotebooks(lib, set, folderId) }));
+  }
+
+  async createFolder(name: string, parentId: string | null = null): Promise<Folder> {
+    await this.load();
+    const folder: Folder = { id: newId(), name, parentId };
+    await this.commit((lib) => ({ lib: addFolder(lib, folder) }));
+    return folder;
+  }
+
+  renameFolder(id: string, name: string): Promise<void> {
+    return this.commit((lib) => ({ lib: renameFolder(lib, id, name) }));
+  }
+
+  /** Notebooks and subfolders of the folder move up one level; nothing is deleted. */
+  deleteFolder(id: string): Promise<void> {
+    return this.commit((lib) => ({ lib: deleteFolder(lib, id) }));
+  }
+
+  /** Removes one page from a notebook; a notebook always keeps at least one page. */
+  deletePage(notebookId: string, pageId: string): Promise<void> {
+    return this.commit((lib) => {
+      const nb = lib.notebooks.find((n) => n.id === notebookId);
+      if (!nb?.pageIds.includes(pageId)) return { lib };
+      if (nb.pageIds.length <= 1) throw new Error('Нельзя удалить последнюю страницу');
+      return {
+        lib: updateNotebook(lib, notebookId, (n) => ({ ...n, pageIds: n.pageIds.filter((p) => p !== pageId), updatedAt: this.clock() })),
+        files: [{ path: pagePath(pageId), data: null }],
+      };
+    });
+  }
+
+  movePage(notebookId: string, from: number, to: number): Promise<void> {
+    return this.commit((lib) => ({
+      lib: updateNotebook(lib, notebookId, (n) => ({ ...n, pageIds: reorder(n.pageIds, from, to) })),
     }));
   }
 

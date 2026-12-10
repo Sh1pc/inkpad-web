@@ -72,6 +72,27 @@ export class DocumentSession {
     this.emit();
   }
 
+  async deletePage(pageId: string): Promise<void> {
+    await this.repo.deletePage(this.notebookId, pageId);
+    this.dirty.delete(pageId);
+    this.syncPages();
+  }
+
+  async movePage(from: number, to: number): Promise<void> {
+    await this.repo.movePage(this.notebookId, from, to);
+    this.syncPages();
+  }
+
+  /** Re-orders the in-memory pages to match the index after a structural change. */
+  private syncPages(): void {
+    const byId = new Map(this.pageList.map((p) => [p.id, p]));
+    this.pageList = this.notebook.pageIds.flatMap((id) => {
+      const page = byId.get(id);
+      return page ? [page] : [];
+    });
+    this.emit();
+  }
+
   /** While the pen is down nothing is saved, to keep the main thread free. */
   hold(held: boolean): void {
     this.held = held;
