@@ -2,6 +2,7 @@
 import type { FunctionComponent } from 'preact';
 import { BrushPanel } from './BrushPanel';
 import { PageStrip } from './PageStrip';
+import { LecturePanel } from './LecturePanel';
 import type { EditorContext } from './context';
 import { PdfPane } from './PdfPane';
 import { SendSheet } from './SendSheet';
@@ -19,4 +20,5 @@ export const PANELS: readonly { id: string; component: FunctionComponent<EditorC
   { id: 'pdf', component: PdfPane },
   { id: 'send', component: SendSheet },
   { id: 'pages', component: PageStrip },
+  { id: 'lecture', component: LecturePanel },
 ];

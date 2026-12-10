@@ -240,3 +240,18 @@ body.writing .page-strip { pointer-events: none; }
 .switch:checked { background: #34c759; }
 .switch:checked::after { transform: translateX(20px); }
 .settings-note { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
+/* Lecture recording (LecturePanel.tsx, TopBar mic button) */
+.rec-time { font-size: 13px; color: var(--danger); padding: 0 6px; font-variant-numeric: tabular-nums; }
+.lecture-error { top: 76px; bottom: auto; }
+.lecture-panel { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(620px, calc(100% - 24px)); max-height: 42vh; overflow: auto; padding: 12px 14px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+body.writing .lecture-panel { pointer-events: none; }
+.lecture-row { display: flex; align-items: center; gap: 8px; }
+.lecture-time { font-size: 12px; color: var(--text-2); min-width: 92px; font-variant-numeric: tabular-nums; }
+.lecture-seek { flex: 1; accent-color: var(--accent); touch-action: none; }
+.lecture-row .segments { margin: 0; }
+.lecture-hint { margin: 0; font-size: 12px; color: var(--text-2); }
+.lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lecture-list li { display: flex; align-items: center; gap: 4px; border-radius: 10px; }
+.lecture-list li.selected { background: var(--accent-bg); }
+.lecture-pick { flex: 1; display: flex; justify-content: space-between; padding: 8px 10px; color: var(--text); font-size: 14px; }
+.lecture-pick span:last-child { color: var(--text-2); font-variant-numeric: tabular-nums; }

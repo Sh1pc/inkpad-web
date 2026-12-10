@@ -1,15 +1,17 @@
 import { prefs, toolSettings } from '../../state/services';
 import { withTool } from '../../state/toolSettings';
 import { TOOLS } from '../../tools/registry';
+import { formatDuration } from '../../lecture/format';
 import { ICONS, IconButton } from '../components';
-import { useStore } from '../hooks';
+import { useStore, useSubscribe } from '../hooks';
 import { toggleTheme } from '../theme';
 import type { EditorContext } from './context';
 import { DocButtons } from './DocButtons';
 
-export function TopBar({ session, engine, zoom, dark, close }: EditorContext) {
+export function TopBar({ session, engine, lecture, zoom, dark, close }: EditorContext) {
   const tools = useStore(toolSettings);
   const { fingerDraw } = useStore(prefs);
+  useSubscribe(lecture);
   const addPage = () => {
     session.addPage().then(
       () => {
@@ -41,6 +43,13 @@ export function TopBar({ session, engine, zoom, dark, close }: EditorContext) {
         <button class="zoom" title="Сбросить масштаб" onClick={() => engine?.resetView()}>{Math.round(zoom * 100)}%</button>
         <DocButtons notebookId={session.notebookId} />
         <IconButton icon={ICONS.theme} title="Светлая / тёмная тема" onClick={() => toggleTheme(dark)} />
+      </div>
+      <div class="glass group">
+        <IconButton icon={ICONS.mic} title={lecture.recording ? 'Остановить запись' : 'Записать лекцию'} selected={lecture.recording} onClick={() => void lecture.toggleRecording()} />
+        {lecture.recording && <span class="rec-time">● {formatDuration(lecture.elapsedMs)}</span>}
+        {lecture.recordings.length > 0 && (
+          <IconButton icon={ICONS.headphones} title="Записи лекций" selected={lecture.listening} onClick={() => lecture.setListening(!lecture.listening)} />
+        )}
       </div>
     </nav>
   );

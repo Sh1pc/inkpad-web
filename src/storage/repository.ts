@@ -7,7 +7,7 @@ import {
   addFolder, deleteFolder, emptyLibrary, emptyPage, moveNotebooks, normalizeNotebook, parseLibrary, removeNotebooks, renameFolder,
   reorder, setPinned, updateNotebook,
 } from '../model/library';
-import type { Folder, LibraryIndex, Notebook, Page, PaperTemplate } from '../model/types';
+import type { Folder, LibraryIndex, Notebook, Page, PaperTemplate, Recording } from '../model/types';
 import type { FileStore, FileWrite } from './fileStore';
 
 const LIBRARY = 'library.json';
@@ -221,10 +221,6 @@ export class NotebookRepository {
     return page;
   }
 
-  readAsset(name: string): Promise<Uint8Array | null> {
-    return this.store.read(assetPath(name));
-  }
-
   /** A notebook whose pages show the pages of a PDF; the file is stored once as an asset. */
   async createPdfNotebook(title: string, pdf: Uint8Array, sizes: readonly { width: number; height: number }[]): Promise<Notebook> {
     if (sizes.length === 0) throw new Error('В PDF нет страниц');
@@ -261,6 +257,42 @@ export class NotebookRepository {
       lib: updateNotebook(lib, notebookId, (n) => ({ ...n, sidePdf: file })),
       files: [{ path: assetPath(file), data: pdf }],
     }));
+  }
+
+  /** Bytes of an audio asset (lecture recording). */
+  async readAsset(name: string): Promise<Uint8Array | null> {
+    await this.load();
+    return this.store.read(assetPath(name));
+  }
+
+  /** Adds a lecture recording and its audio file in one transaction. */
+  addRecording(notebookId: string, recording: Recording, audio: Uint8Array): Promise<void> {
+    return this.commit((lib) => {
+      if (!lib.notebooks.some((n) => n.id === notebookId)) return { lib };
+      return {
+        lib: updateNotebook(lib, notebookId, (n) => ({
+          ...n,
+          recordings: [...n.recordings, recording],
+          updatedAt: this.clock(),
+        })),
+        files: [{ path: assetPath(recording.file), data: audio }],
+      };
+    });
+  }
+
+  /** Removes a recording and its audio (unless another notebook uses the same file). Strokes stay. */
+  deleteRecording(notebookId: string, recordingId: string): Promise<void> {
+    return this.commit((lib) => {
+      const recording = lib.notebooks.find((n) => n.id === notebookId)?.recordings.find((r) => r.id === recordingId);
+      if (!recording) return { lib };
+      const next = updateNotebook(lib, notebookId, (n) => ({
+        ...n,
+        recordings: n.recordings.filter((r) => r.id !== recordingId),
+        updatedAt: this.clock(),
+      }));
+      const stillUsed = next.notebooks.some((n) => n.recordings.some((r) => r.file === recording.file));
+      return { lib: next, files: stillUsed ? [] : [{ path: assetPath(recording.file), data: null }] };
+    });
   }
 
   async exportBackup(): Promise<Uint8Array> {
