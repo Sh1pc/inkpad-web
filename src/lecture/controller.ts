@@ -1,0 +1,198 @@
+/** Lecture recording for one open notebook: records, links new strokes to time, plays back. */
+import type { EditCommand } from '../history/commands';
+import { newId } from '../model/ids';
+import type { Recording } from '../model/types';
+import type { NotebookRepository } from '../storage/repository';
+import { marksFor, seekFor } from './marks';
+import { LecturePlayer } from './player';
+import { extensionFor, LectureRecorder, micErrorMessage } from './recorder';
+
+const TICK_MS = 500;
+
+export class LectureController {
+  readonly player = new LecturePlayer();
+  private readonly recorder = new LectureRecorder();
+  private readonly listeners = new Set<() => void>();
+  private marks: Record<string, number> = {};
+  private ticker: ReturnType<typeof setInterval> | null = null;
+  private busy = false;
+  /** file name of the recording the player holds */
+  private loadedFile: string | null = null;
+  private loadToken = 0;
+  private selectedId: string | null = null;
+  /** playback panel open: taps on linked strokes seek */
+  private listenOn = false;
+  /** last user-facing error, cleared by the next action */
+  error: string | null = null;
+
+  constructor(
+    private readonly repo: NotebookRepository,
+    private readonly notebookId: string,
+  ) {
+    this.player.subscribe(() => this.emit());
+  }
+
+  get recordings(): readonly Recording[] {
+    return this.repo.notebook(this.notebookId)?.recordings ?? [];
+  }
+
+  get recording(): boolean {
+    return this.recorder.active;
+  }
+
+  get elapsedMs(): number {
+    return this.recorder.elapsedMs;
+  }
+
+  get listening(): boolean {
+    return this.listenOn;
+  }
+
+  /** The recording shown in the playback panel: the chosen one, else the latest. */
+  get selected(): Recording | null {
+    return this.recordings.find((r) => r.id === this.selectedId) ?? this.recordings.at(-1) ?? null;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  private emit(): void {
+    this.listeners.forEach((l) => l());
+  }
+
+  dismissError(): void {
+    this.error = null;
+    this.emit();
+  }
+
+  setListening(on: boolean): void {
+    this.listenOn = on;
+    if (!on) this.player.pause();
+    this.emit();
+  }
+
+  /** Start or stop recording. Strokes drawn meanwhile are linked to this recording. */
+  async toggleRecording(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      if (this.recorder.active) await this.finish();
+      else await this.begin();
+    } finally {
+      this.busy = false;
+      this.emit();
+    }
+  }
+
+  private async begin(): Promise<void> {
+    this.error = null;
+    try {
+      await this.recorder.start();
+      this.marks = {};
+      this.ticker = setInterval(() => this.emit(), TICK_MS);
+    } catch (error) {
+      console.error('Recording failed', error);
+      this.error = micErrorMessage(error);
+    }
+  }
+
+  private async finish(): Promise<void> {
+    this.stopTicker();
+    const take = await this.recorder.stop();
+    if (!take) return;
+    const id = newId();
+    const recording: Recording = {
+      id,
+      file: `${id}.${extensionFor(take.mime)}`,
+      startedAt: Date.now(),
+      durationMs: take.durationMs,
+      marks: this.marks,
+    };
+    this.marks = {};
+    try {
+      await this.repo.addRecording(this.notebookId, recording, new Uint8Array(await take.blob.arrayBuffer()));
+      this.selectedId = id;
+    } catch (error) {
+      console.error('Saving recording failed', error);
+      this.error = 'Не удалось сохранить запись. Проверьте свободное место.';
+    }
+  }
+
+  private stopTicker(): void {
+    if (this.ticker !== null) clearInterval(this.ticker);
+    this.ticker = null;
+  }
+
+  /** Called for every stroke commit; only `add` creates new ink. */
+  onCommit(cmd: EditCommand): void {
+    if (!this.recorder.active || cmd.type !== 'add') return;
+    this.marks = { ...this.marks, ...marksFor(cmd.strokes, this.recorder.startedAtMs) };
+  }
+
+  /** A tap on a stroke in playback mode: returns true when it was taken (no ink is started). */
+  tapStroke(strokeId: string): boolean {
+    if (!this.listenOn) return false;
+    const hit = seekFor(this.recordings, strokeId);
+    if (!hit) return false;
+    this.selectedId = hit.recording.id;
+    void this.playAt(hit.recording, hit.offsetMs, true);
+    return true;
+  }
+
+  /** Play/pause for the selected recording. */
+  async togglePlay(): Promise<void> {
+    const rec = this.selected;
+    if (!rec) return;
+    if (this.loadedFile === rec.file) return this.player.toggle();
+    await this.playAt(rec, 0, true);
+  }
+
+  /** Chooses a recording in the list and loads it, without starting playback. */
+  async select(id: string): Promise<void> {
+    this.selectedId = id;
+    const rec = this.selected;
+    if (rec) await this.playAt(rec, 0, false);
+    this.emit();
+  }
+
+  private async playAt(rec: Recording, offsetMs: number, autoplay: boolean): Promise<void> {
+    const token = ++this.loadToken;
+    try {
+      if (this.loadedFile !== rec.file) {
+        const bytes = await this.repo.readAsset(rec.file);
+        if (token !== this.loadToken) return; // a newer choice won
+        if (!bytes) throw new Error(`Нет файла ${rec.file}`);
+        this.player.load(rec.file, bytes);
+        this.loadedFile = rec.file;
+      }
+      this.player.seek(offsetMs);
+      if (autoplay) this.player.play();
+    } catch (error) {
+      console.error('Playback failed', error);
+      this.error = 'Не удалось открыть запись.';
+    }
+    this.emit();
+  }
+
+  async deleteRecording(id: string): Promise<void> {
+    const rec = this.recordings.find((r) => r.id === id);
+    if (rec && this.loadedFile === rec.file) {
+      this.player.release();
+      this.loadedFile = null;
+    }
+    if (this.selectedId === id) this.selectedId = null;
+    await this.repo.deleteRecording(this.notebookId, id);
+    if (this.recordings.length === 0) this.listenOn = false;
+    this.emit();
+  }
+
+  /** Editor closed: a recording in progress is saved, the player is freed. */
+  async dispose(): Promise<void> {
+    if (this.recorder.active) await this.finish();
+    this.stopTicker();
+    this.player.release();
+    this.listeners.clear();
+  }
+}

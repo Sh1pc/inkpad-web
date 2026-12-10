@@ -16,6 +16,7 @@ PWA для iPad (Vite 8, TypeScript, Preact; холст — чистый Canvas 
 | `tools/` | инструменты и их реестр | ink, history (типы) |
 | `state/` | настройки (localStorage), синглтоны `repository`, `prefs`, `toolSettings` | — |
 | `ui/` | Preact: `library/`, `editor/` (панели), `styles.css` | всё |
+| `lecture/` | запись лекций: `recorder` (MediaRecorder), `marks` (штрих ↔ время, чистые), `player`, `controller` (связывает с сессией) | model, storage, history |
 | `pwa/` | service worker, подсказка установки | — |
 
 ## Ключевые интерфейсы
@@ -54,6 +55,6 @@ PWA для iPad (Vite 8, TypeScript, Preact; холст — чистый Canvas 
 ## Ещё нет
 
 Лассо, фигуры, зачёркивание, указка, круговое меню, импорт/экспорт и «Поделиться», кнопки `.inkpad`, папки и поиск,
-мини-карта, миниатюры, оглавление, удаление страниц, PDF рядом, запись звука, раскладка iPhone.
+мини-карта, миниатюры, оглавление, удаление страниц, PDF рядом, раскладка iPhone.
 Не проверено на живом iPad: задержка, наклон/азимут Pencil, `desynchronized`, Scribble.
 Не проверено на настоящем `.inkpad` из Android (тесты — по описанию формата).

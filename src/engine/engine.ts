@@ -1,5 +1,6 @@
 /** Canvas engine: owns the layers, routes pen / finger / mouse input, keeps the viewport. No UI framework. */
 import type { EditCommand } from '../history/commands';
+import { strokeAt } from '../ink/hit';
 import type { Page, ToolType } from '../model/types';
 import type { ToolDefinition, ToolEnv, ToolSession, ToolStyle } from '../tools/types';
 import { Gestures } from './gestures';
@@ -22,6 +23,8 @@ export interface EngineHost {
   /** true while a pen or finger is writing (used to postpone saving) */
   writing(active: boolean): void;
   viewportChanged(v: Viewport): void;
+  /** A tap on a stroke; return true to take it (no ink is started). Optional. */
+  strokeTapped?(pageId: string, strokeId: string): boolean;
 }
 
 interface Writing {
@@ -36,6 +39,8 @@ interface Writing {
 const GESTURE_GRACE_MS = 250;
 const MARGIN = 16;
 const TOP_MARGIN = 76;
+/** How close (CSS px) a tap must be to a stroke to count as touching it. */
+const TAP_RADIUS = 14;
 
 export class CanvasEngine {
   private readonly layers: Layers;
@@ -176,6 +181,7 @@ export class CanvasEngine {
 
   private down(e: PointerEvent): void {
     e.preventDefault();
+    if (e.button === 0 && this.tapStroke(e)) return;
     const rect = this.layers.root.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -202,6 +208,18 @@ export class CanvasEngine {
   }
 
   private lastTouch = { x: 0, y: 0 };
+
+  /** Offers the tap to the host when it lies on a stroke. */
+  private tapStroke(e: PointerEvent): boolean {
+    if (!this.host.strokeTapped) return false;
+    const rect = this.layers.root.getBoundingClientRect();
+    const [x, docY] = toDoc(this.view, e.clientX - rect.left, e.clientY - rect.top);
+    const index = pageAt(this.scene.layout, docY);
+    const page = this.host.pages()[index];
+    if (!page) return false;
+    const hit = strokeAt(page.strokes, x, docY - this.scene.layout.tops[index]!, TAP_RADIUS / this.view.scale);
+    return hit !== null && this.host.strokeTapped(page.id, hit.id);
+  }
 
   private capture(pointerId: number): void {
     try {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CanvasEngine } from '../../engine/engine';
 import { DocumentSession } from '../../history/session';
+import { LectureController } from '../../lecture/controller';
 import { prefs, repository, toolSettings } from '../../state/services';
 import { styleOf } from '../../state/toolSettings';
 import { toolById } from '../../tools/registry';
@@ -10,6 +11,7 @@ import { PANELS } from './panels';
 export function Editor({ id, dark, close }: { id: string; dark: boolean; close(): void }) {
   const [session, setSession] = useState<DocumentSession | null>(null);
   const [engine, setEngine] = useState<CanvasEngine | null>(null);
+  const [lecture, setLecture] = useState<LectureController | null>(null);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -29,11 +31,16 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
 
   useEffect(() => {
     if (!session || !host.current) return;
+    const audio = new LectureController(repository, session.notebookId);
     const created = new CanvasEngine(
       host.current,
       {
         pages: () => session.pages,
-        commit: (pageId, cmd) => session.commit(pageId, cmd),
+        commit: (pageId, cmd) => {
+          session.commit(pageId, cmd);
+          audio.onCommit(cmd);
+        },
+        strokeTapped: (_pageId, strokeId) => audio.tapStroke(strokeId),
         tool: () => {
           const s = toolSettings.get();
           return { def: toolById(s.tool), style: styleOf(s) };
@@ -56,13 +63,15 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
     document.addEventListener('visibilitychange', save);
     window.addEventListener('pagehide', save);
     setEngine(created);
+    setLecture(audio);
     return () => {
       off();
       document.removeEventListener('visibilitychange', save);
       window.removeEventListener('pagehide', save);
       created.dispose();
-      void session.flush();
+      void audio.dispose().then(() => session.flush());
       setEngine(null);
+      setLecture(null);
     };
   }, [session]);
 
@@ -79,8 +88,8 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
   return (
     <div class="editor">
       <div class="canvas-host" ref={host} />
-      {session && PANELS.map(({ id: key, component: Panel }) => (
-        <Panel key={key} session={session} engine={engine} zoom={zoom} dark={dark} close={close} />
+      {session && lecture && PANELS.map(({ id: key, component: Panel }) => (
+        <Panel key={key} session={session} engine={engine} lecture={lecture} zoom={zoom} dark={dark} close={close} />
       ))}
       {session?.saveError && <p class="notice error toast">{session.saveError}</p>}
     </div>

@@ -1,15 +1,9 @@
 /** Stroke eraser and partial eraser. Port of Eraser.kt. */
 import { applyCommand, type EditCommand } from '../history/commands';
-import { contains, distanceToStroke, inflate, strokeBounds, widthAt } from '../ink/geometry';
+import { isHit } from '../ink/hit';
 import { nextStrokeId } from '../model/ids';
-import type { InkPoint, Page, Stroke } from '../model/types';
+import type { InkPoint, Page } from '../model/types';
 import type { ToolDefinition, ToolEnv, ToolSession } from './types';
-
-function isHit(s: Stroke, x: number, y: number, radius: number): boolean {
-  if (!contains(inflate(strokeBounds(s), radius), x, y)) return false;
-  const half = s.points.reduce((m, p) => Math.max(m, widthAt(s.tool, s.baseWidth, p) / 2), 0);
-  return distanceToStroke(s, x, y) <= radius + half;
-}
 
 export function eraseWhole(page: Page, x: number, y: number, radius: number): EditCommand | null {
   const hit = page.strokes.filter((s) => isHit(s, x, y, radius));
