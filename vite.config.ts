@@ -1,5 +1,18 @@
-import { defineConfig } from 'vite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/** Fonts pdf.js needs for PDFs that do not embed theirs; shipped so it works offline. */
+function pdfFonts(): Plugin {
+  const dir = 'node_modules/pdfjs-dist/standard_fonts';
+  return {
+    name: 'pdfjs-fonts',
+    generateBundle() {
+      for (const name of readdirSync(dir))
+        this.emitFile({ type: 'asset', fileName: `pdfjs/standard_fonts/${name}`, source: readFileSync(`${dir}/${name}`) });
+    },
+  };
+}
 
 export default defineConfig({
   base: '/inkpad-web/',
@@ -7,6 +20,7 @@ export default defineConfig({
   build: { target: 'safari16' },
   worker: { format: 'es' },
   plugins: [
+    pdfFonts(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -28,7 +42,7 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'] },
+      workbox: { globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,pfb,ttf}'] },
     }),
   ],
 });

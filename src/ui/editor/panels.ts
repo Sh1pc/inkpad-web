@@ -2,6 +2,8 @@
 import type { FunctionComponent } from 'preact';
 import { BrushPanel } from './BrushPanel';
 import type { EditorContext } from './context';
+import { PdfPane } from './PdfPane';
+import { SendSheet } from './SendSheet';
 import { TopBar } from './TopBar';
 import { Minimap } from './Minimap';
 import { RadialMenu } from './RadialMenu';
@@ -13,4 +15,6 @@ export const PANELS: readonly { id: string; component: FunctionComponent<EditorC
   { id: 'minimap', component: Minimap },
   { id: 'selection', component: SelectionPanel },
   { id: 'radial', component: RadialMenu },
+  { id: 'pdf', component: PdfPane },
+  { id: 'send', component: SendSheet },
 ];

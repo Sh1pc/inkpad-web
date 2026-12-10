@@ -5,6 +5,7 @@ import { ICONS, IconButton } from '../components';
 import { useStore } from '../hooks';
 import { toggleTheme } from '../theme';
 import type { EditorContext } from './context';
+import { DocButtons } from './DocButtons';
 
 export function TopBar({ session, engine, zoom, dark, close }: EditorContext) {
   const tools = useStore(toolSettings);
@@ -38,6 +39,7 @@ export function TopBar({ session, engine, zoom, dark, close }: EditorContext) {
         <IconButton icon={ICONS.finger} title="Рисовать пальцем" selected={fingerDraw} onClick={() => prefs.set((p) => ({ ...p, fingerDraw: !p.fingerDraw }))} />
         {!session.notebook.infinite && <IconButton icon={ICONS.addPage} title="Добавить страницу" onClick={addPage} />}
         <button class="zoom" title="Сбросить масштаб" onClick={() => engine?.resetView()}>{Math.round(zoom * 100)}%</button>
+        <DocButtons notebookId={session.notebookId} />
         <IconButton icon={ICONS.theme} title="Светлая / тёмная тема" onClick={() => toggleTheme(dark)} />
       </div>
     </nav>

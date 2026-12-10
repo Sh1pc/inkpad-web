@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "fflate": "^0.8.4",
+    "pdfjs-dist": "^4.10.38",
     "preact": "^11.3.0"
   },
   "devDependencies": {

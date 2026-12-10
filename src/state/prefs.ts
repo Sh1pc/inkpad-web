@@ -6,6 +6,8 @@ export interface Prefs {
   readonly desynchronized: boolean;
   /** a zigzag drawn over ink erases it */
   readonly scratchOut: boolean;
+  /** side of the PDF opened next to the notes */
+  readonly pdfSide: 'left' | 'right';
 }
 
-export const defaultPrefs: Prefs = { theme: 'system', fingerDraw: false, predict: true, desynchronized: true, scratchOut: true };
+export const defaultPrefs: Prefs = { theme: 'system', fingerDraw: false, predict: true, desynchronized: true, scratchOut: true, pdfSide: 'left' };

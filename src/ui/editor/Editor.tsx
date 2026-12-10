@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CanvasEngine } from '../../engine/engine';
 import { DocumentSession } from '../../history/session';
+import { createBackgrounds } from '../../pdf/backgrounds';
 import { prefs, repository, toolSettings } from '../../state/services';
 import { styleOf } from '../../state/toolSettings';
 import { radial } from '../../tools/radialStore';
@@ -52,7 +53,7 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
         scratchOut: () => prefs.get().scratchOut,
         radial,
       },
-      { desynchronized: prefs.get().desynchronized },
+      { desynchronized: prefs.get().desynchronized, backgrounds: createBackgrounds(repository) },
     );
     const off = session.subscribe(() => created.refresh());
     const save = () => void session.flush();
