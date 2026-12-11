@@ -4,10 +4,11 @@ import { Library } from './library/Library';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { useDarkTheme } from './theme';
 
-type Route = { name: 'library' } | { name: 'note'; id: string } | { name: 'settings' };
+type Route = { name: 'library' } | { name: 'note'; id: string } | { name: 'settings'; from: string | null };
 
 function readRoute(): Route {
-  if (location.hash === '#/settings') return { name: 'settings' };
+  const settings = /^#\/settings(?:\/([\w-]+))?$/.exec(location.hash);
+  if (settings) return { name: 'settings', from: settings[1] ?? null };
   const id = /^#\/n\/([\w-]+)$/.exec(location.hash)?.[1];
   return id ? { name: 'note', id } : { name: 'library' };
 }
@@ -24,7 +25,8 @@ export function App() {
     return <Editor key={route.id} id={route.id} dark={dark} close={() => (location.hash = '')} />;
   }
   if (route.name === 'settings') {
-    return <SettingsScreen onBack={() => (location.hash = '')} />;
+    // back to the notebook it was opened from, or to the library
+    return <SettingsScreen onBack={() => (location.hash = route.from ? `#/n/${route.from}` : '')} />;
   }
   return <Library dark={dark} open={(n) => (location.hash = `#/n/${n}`)} openSettings={() => (location.hash = '#/settings')} />;
 }

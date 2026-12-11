@@ -15,3 +15,12 @@ export function wheelSectorAt(dx: number, dy: number, count: number, inner = WHE
   const deg = (((Math.atan2(dx, -dy) * 180) / Math.PI + 360 + step / 2) % 360 + 360) % 360;
   return Math.min(count - 1, Math.floor(deg / step));
 }
+
+/**
+ * Centre of the wheel for a hold at (x, y): the hold point itself, moved inward just enough
+ * that the whole ring (radius `half`) stays inside the viewport.
+ */
+export function clampWheelCenter(x: number, y: number, viewW: number, viewH: number, half: number): [number, number] {
+  const clamp = (v: number, max: number) => (max < half * 2 ? max / 2 : Math.min(Math.max(v, half), max - half));
+  return [clamp(x, viewW), clamp(y, viewH)];
+}

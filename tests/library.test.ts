@@ -4,7 +4,7 @@ import {
   reorder, setPinned, subfolders, visibleNotebooks,
 } from '../src/model/library';
 import type { LibraryIndex, Notebook } from '../src/model/types';
-import { wheelSectorAt } from '../src/model/wheel';
+import { clampWheelCenter, wheelSectorAt } from '../src/model/wheel';
 
 const nb = (id: string, extra: Partial<Notebook> = {}): Notebook =>
   normalizeNotebook({ id, pageIds: [`${id}-p`], title: `Тетрадь ${id}`, updatedAt: 0, ...extra });
@@ -110,5 +110,20 @@ describe('wheelSectorAt', () => {
     expect(wheelSectorAt(10, 10, 6)).toBe(-1);
     expect(wheelSectorAt(0, -200, 6)).toBe(-1);
     expect(wheelSectorAt(0, -100, 0)).toBe(-1);
+  });
+});
+
+describe('clampWheelCenter', () => {
+  it('keeps the hold point when the ring fits', () => {
+    expect(clampWheelCenter(500, 400, 1024, 768, 158)).toEqual([500, 400]);
+  });
+
+  it('pushes the ring inside the viewport near the edges', () => {
+    expect(clampWheelCenter(10, 10, 1024, 768, 158)).toEqual([158, 158]);
+    expect(clampWheelCenter(1020, 760, 1024, 768, 158)).toEqual([866, 610]);
+  });
+
+  it('centres when the viewport is smaller than the ring', () => {
+    expect(clampWheelCenter(10, 10, 200, 200, 158)).toEqual([100, 100]);
   });
 });
