@@ -43,6 +43,7 @@ export function TopBar({ session, engine, lecture, zoom, dark, close }: EditorCo
         <button class="zoom" title="Сбросить масштаб" onClick={() => engine?.resetView()}>{Math.round(zoom * 100)}%</button>
         <DocButtons notebookId={session.notebookId} />
         <IconButton icon={ICONS.theme} title="Светлая / тёмная тема" onClick={() => toggleTheme(dark)} />
+        <IconButton icon={ICONS.gear} title="Настройки" onClick={() => (location.hash = `#/settings/${session.notebookId}`)} />
       </div>
       <div class="glass group">
         <IconButton icon={ICONS.mic} title={lecture.recording ? 'Остановить запись' : 'Записать лекцию'} selected={lecture.recording} onClick={() => void lecture.toggleRecording()} />
