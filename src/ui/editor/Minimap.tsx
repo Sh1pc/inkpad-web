@@ -2,6 +2,8 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { minimapLayout, minimapToWorld, type MinimapLayout } from '../../engine/minimapGeometry';
 import { strokeBounds, union, type Rect } from '../../ink/geometry';
+import { prefs } from '../../state/services';
+import { useStore } from '../hooks';
 import type { Page } from '../../model/types';
 import type { EditorContext } from './context';
 import { useViewport } from './useViewport';
@@ -26,6 +28,7 @@ export function Minimap({ session, engine, dark }: EditorContext) {
   const drag = useRef<MinimapLayout | null>(null);
   useViewport(engine);
   const page = session.pages[0];
+  const { minimapCorner } = useStore(prefs);
 
   const current = (): MinimapLayout | null => {
     if (!engine || !page) return null;
@@ -72,7 +75,7 @@ export function Minimap({ session, engine, dark }: EditorContext) {
     engine.centerOn(...minimapToWorld(m, e.clientX - rect.left, e.clientY - rect.top));
   };
   return (
-    <div class="minimap glass">
+    <div class={`minimap glass ${minimapCorner}`}>
       <small>КАРТА</small>
       <canvas ref={canvas} style={{ width: `${WIDTH}px`, height: `${HEIGHT}px` }}
         onPointerDown={(e) => {

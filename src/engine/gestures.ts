@@ -60,3 +60,13 @@ export class Gestures {
     return { x, y, spread: all.reduce((s, f) => s + Math.hypot(f.x - x, f.y - y), 0) / all.length };
   }
 }
+
+/** Wider contacts are a palm, not a finger (CSS px). */
+export const MAX_FINGERTIP = 70;
+/** A touch this soon after the pen lifted is the writing hand settling, not a gesture. */
+export const PALM_AFTER_PEN_MS = 400;
+
+/** True when a new touch must not pan, zoom or draw. `sincePen` = ms since the pen last touched or left the screen. */
+export function isPalmTouch(contact: number, sincePen: number | null): boolean {
+  return contact >= MAX_FINGERTIP || (sincePen !== null && sincePen < PALM_AFTER_PEN_MS);
+}

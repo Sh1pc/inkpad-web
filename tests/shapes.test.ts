@@ -112,6 +112,12 @@ describe('ink tool gestures', () => {
     const cmd = committed[0]!;
     expect(cmd.type === 'add' && cmd.strokes[0]!.points.some((p) => p.y > 0)).toBe(true);
   });
+  it('does not snap when hold-to-shape is off', () => {
+    const { env, committed } = fakeEnv(emptyPage('p', 'BLANK'), { holdToShape: false });
+    draw(env, bent, 700);
+    const cmd = committed[0]!;
+    expect(cmd.type === 'add' && cmd.strokes[0]!.points.some((p) => p.y > 0)).toBe(true);
+  });
   it('does not snap a pen that has only just touched down', () => {
     const { env, committed } = fakeEnv(emptyPage('p', 'BLANK'));
     draw(env, [point(0, 0)], 700);

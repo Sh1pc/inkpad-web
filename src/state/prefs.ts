@@ -14,12 +14,19 @@ export interface Prefs {
   readonly scratchOut: boolean;
   /** side of the PDF opened next to the notes */
   readonly pdfSide: 'left' | 'right';
+  /** side of the PDF in portrait: above or below the notes */
+  readonly pdfSidePortrait: 'top' | 'bottom';
+  /** share of the screen taken by the PDF, separately for each orientation */
+  readonly pdfSplit: number;
+  readonly pdfSplitPortrait: number;
   /** hold the pen still at the end of a stroke to snap it to a shape */
   readonly holdToShape: boolean;
   /** holding a card or the pen opens the radial menu */
   readonly radialMenu: boolean;
   /** editor: mini-map of the whole canvas */
   readonly minimap: boolean;
+  /** which corner the mini-map sits in; top right keeps it away from the writing hand */
+  readonly minimapCorner: 'tl' | 'tr' | 'bl' | 'br';
   /** editor: gesture hint line at the bottom */
   readonly gestureHint: boolean;
 }
@@ -34,8 +41,12 @@ export const defaultPrefs: Prefs = {
   canvasGrid: false,
   scratchOut: true,
   pdfSide: 'left',
+  pdfSidePortrait: 'top',
+  pdfSplit: 0.42,
+  pdfSplitPortrait: 0.4,
   holdToShape: true,
   radialMenu: true,
   minimap: true,
+  minimapCorner: 'tr',
   gestureHint: false,
 };

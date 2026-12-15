@@ -99,4 +99,23 @@ describe('.inkpad backup', () => {
     expect(decoded.background!.pdfFile).toBe(copy.sidePdf);
     expect(files.get(`assets/${copy.sidePdf}`)).toEqual(new Uint8Array([1, 2, 3]));
   });
+
+  it('keeps lecture recordings, their marks and the side PDF links', () => {
+    const nb = normalizeNotebook({
+      id: 'n1', pageIds: ['page-1'], sidePdf: 'a.pdf',
+      recordings: [{ id: 'r1', file: 'r1.webm', startedAt: 5, durationMs: 9, marks: { s1: 100 } }],
+      pdfLinks: [{ id: 'l1', pageId: 'page-1', pdfPage: 2, x: 0, y: 0, pdfY: 0 }],
+    });
+    const zip = buildBackup(
+      { version: 1, notebooks: [nb], folders: [] },
+      new Map([['pages/page-1.inkp', encodePage(page)], ['assets/r1.webm', new Uint8Array([9])], ['assets/a.pdf', new Uint8Array([1])]]),
+    );
+    const { library, files } = readBackup(zip);
+    const copy = library.notebooks[0]!;
+    expect(copy.recordings).toHaveLength(1);
+    expect(copy.recordings[0]).toMatchObject({ id: 'r1', startedAt: 5, durationMs: 9, marks: { s1: 100 } });
+    expect(files.get(`assets/${copy.recordings[0]!.file}`)).toEqual(new Uint8Array([9]));
+    expect(copy.sidePdf).not.toBeNull();
+    expect(copy.pdfLinks[0]!.pageId).toBe(copy.pageIds[0]);
+  });
 });

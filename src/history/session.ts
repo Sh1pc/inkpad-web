@@ -5,6 +5,8 @@ import { applyCommand, invert, type EditCommand } from './commands';
 import { emptyStack, push, redo, undo, type UndoStack } from './undoStack';
 
 const SAVE_DELAY = 800;
+/** After a failed save (no space, storage busy) try again this often, so the ink is not left only in memory. */
+export const RETRY_DELAY = 5000;
 
 export class DocumentSession {
   private stack: UndoStack = emptyStack;
@@ -119,6 +121,7 @@ export class DocumentSession {
           this.dirty.add(id);
           this.saveError = 'Не удалось сохранить. Проверьте свободное место.';
           this.emit();
+          if (!this.held && this.timer === null) this.timer = setTimeout(() => void this.flush(), RETRY_DELAY);
         }
       }
     });

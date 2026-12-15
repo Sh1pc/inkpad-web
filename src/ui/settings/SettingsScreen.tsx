@@ -27,6 +27,28 @@ function Toggle({ flag, title, hint }: { flag: FlagKey; title: string; hint: str
   );
 }
 
+const CORNERS: readonly { value: Prefs['minimapCorner']; label: string }[] = [
+  { value: 'tl', label: '↖' }, { value: 'tr', label: '↗' }, { value: 'bl', label: '↙' }, { value: 'br', label: '↘' },
+];
+
+function MinimapCorner() {
+  const { minimapCorner, minimap } = useStore(prefs);
+  return (
+    <div class="toggle-row">
+      <span>
+        <strong>Угол мини-карты</strong>
+        <small>По умолчанию справа вверху, чтобы не мешала пишущей руке</small>
+      </span>
+      <div class="segments">
+        {CORNERS.map((c) => (
+          <button key={c.value} type="button" disabled={!minimap} aria-label={`Угол ${c.label}`} class={minimapCorner === c.value ? 'selected' : ''}
+            onClick={() => prefs.set((p) => ({ ...p, minimapCorner: c.value }))}>{c.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Group({ title, children }: { title: string; children: ComponentChildren }) {
   return (
     <section class="settings-group glass">
@@ -64,6 +86,7 @@ export function SettingsScreen({ onBack }: { onBack(): void }) {
         <Toggle flag="holdToShape" title="Удержание для фигур" hint="Задержите перо в конце штриха, чтобы выровнять фигуру" />
         <Toggle flag="radialMenu" title="Круговое меню" hint="Удержание открывает быстрые действия" />
         <Toggle flag="minimap" title="Мини-карта" hint="Вид всего холста в углу" />
+        <MinimapCorner />
         <Toggle flag="gestureHint" title="Подсказка жестов" hint="Строка с подсказкой внизу редактора" />
       </Group>
 

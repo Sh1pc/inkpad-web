@@ -52,7 +52,7 @@ export function beginInk(type: ToolType, env: ToolEnv, first: InkPoint, makeId =
         if (Math.hypot(p.x - anchor.x, p.y - anchor.y) * env.scale > HOLD_SLOP) {
           anchor = p;
           stopHold();
-          timer = setTimeout(snap, HOLD_MS);
+          if (env.holdToShape !== false) timer = setTimeout(snap, HOLD_MS);
         }
       }
       live.drawTip(predicted);

@@ -24,6 +24,8 @@ export interface ToolEnv {
   overlay(draw: ((ctx: CanvasRenderingContext2D) => void) | null): void;
   /** A zigzag drawn over ink erases it (setting). */
   readonly scratchOut?: boolean;
+  /** Holding the pen still at the end of a stroke snaps it to a shape (setting; default on). */
+  readonly holdToShape?: boolean;
 }
 
 export interface LiveInkHandle {

@@ -1,5 +1,6 @@
 /** A PDF beside the notes. Port of editor/ui/PdfPane.kt. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { clampSplit, paneSide } from './pdfLayout';
 import { currentPage } from '../../export/region';
 import { release } from '../../engine/tileCache';
 import { readPdfFile } from '../../pdf/importPdf';
@@ -36,13 +37,23 @@ function useRefit({ session, engine }: EditorContext, side: string) {
 
 function Pane(props: EditorContext) {
   useSubscribe(repository);
-  const { pdfSide } = useStore(prefs);
+  const p = useStore(prefs);
+  const portrait = usePortrait();
+  const pdfSide = paneSide(portrait, p);
+  const split = portrait ? p.pdfSplitPortrait : p.pdfSplit;
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const pane = useRef<HTMLElement>(null);
   const id = props.session.notebookId;
   const file = repository.notebook(id)?.sidePdf ?? null;
   useRefit(props, pdfSide);
+  // the editor reads the size from CSS variables so the canvas and the bars make room
+  useLayoutEffect(() => {
+    const editor = pane.current?.closest<HTMLElement>('.editor');
+    editor?.style.setProperty('--pdf-share', String(split));
+    return () => void editor?.style.removeProperty('--pdf-share');
+  }, [split]);
 
   const pick = async (picked: File | undefined) => {
     if (!picked) return;
@@ -61,7 +72,7 @@ function Pane(props: EditorContext) {
   );
 
   return (
-    <section class={`pdf-pane ${pdfSide}`} aria-label="PDF">
+    <section ref={pane} class={`pdf-pane ${pdfSide}`} aria-label="PDF">
       <header>
         {openButton}
         <span class="spacer" />
@@ -71,13 +82,16 @@ function Pane(props: EditorContext) {
             <button class="pane-button" aria-label="Увеличить PDF" disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>+</button>
           </>
         )}
-        <button class="pane-button" onClick={() => prefs.set((p) => ({ ...p, pdfSide: p.pdfSide === 'left' ? 'right' : 'left' }))}>
-          {pdfSide === 'left' ? 'Вправо →' : '← Влево'}
+        <button class="pane-button" onClick={() => prefs.set((q) => (portrait
+          ? { ...q, pdfSidePortrait: q.pdfSidePortrait === 'top' ? 'bottom' : 'top' }
+          : { ...q, pdfSide: q.pdfSide === 'left' ? 'right' : 'left' }))}>
+          {{ left: 'Вправо →', right: '← Влево', top: 'Вниз ↓', bottom: 'Вверх ↑' }[pdfSide]}
         </button>
         <button class="pane-button" onClick={() => docUi.set((s) => ({ ...s, pdfFor: null }))}>Закрыть</button>
       </header>
       {error && <p class="doc-note error">{error}</p>}
       {file ? <PdfPages key={file} file={file} zoom={zoom} /> : <p class="pane-empty">PDF не выбран</p>}
+      <Divider side={pdfSide} portrait={portrait} split={split} pane={pane} />
       <input ref={input} type="file" accept="application/pdf,.pdf" hidden
         onChange={(e) => {
           void pick(e.currentTarget.files?.[0]);
@@ -85,6 +99,44 @@ function Pane(props: EditorContext) {
         }} />
     </section>
   );
+}
+
+function usePortrait(): boolean {
+  const [portrait, set] = useState(() => matchMedia('(orientation: portrait)').matches);
+  useEffect(() => {
+    const q = matchMedia('(orientation: portrait)');
+    const on = () => set(q.matches);
+    q.addEventListener('change', on);
+    return () => q.removeEventListener('change', on);
+  }, []);
+  return portrait;
+}
+
+/** Draggable border between the PDF and the notes; the touch target is 44 px wide. */
+function Divider({ side, portrait, split, pane }: { side: string; portrait: boolean; split: number; pane: { current: HTMLElement | null } }) {
+  const vertical = side === 'top' || side === 'bottom';
+  const onDown = (e: PointerEvent) => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const editor = pane.current!.closest<HTMLElement>('.editor')!.getBoundingClientRect();
+    const move = (ev: PointerEvent) => {
+      const total = vertical ? editor.height : editor.width;
+      const pos = vertical ? ev.clientY - editor.top : ev.clientX - editor.left;
+      const fromStart = side === 'left' || side === 'top';
+      const share = clampSplit((fromStart ? pos : total - pos) / total);
+      prefs.set((p) => (portrait ? { ...p, pdfSplitPortrait: share } : { ...p, pdfSplit: share }));
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+  return <div class={`pdf-divider ${side}`} role="separator" aria-orientation={vertical ? 'horizontal' : 'vertical'} aria-valuenow={Math.round(split * 100)} onPointerDown={onDown} />;
 }
 
 interface Loaded {
