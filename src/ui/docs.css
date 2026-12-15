@@ -38,10 +38,10 @@
 .editor:has(.pdf-pane.top) .canvas-host { top: var(--pdf-h); }
 .editor:has(.pdf-pane.bottom) .canvas-host { bottom: var(--pdf-h); }
 .editor:has(.pdf-pane.top) .top-bar { top: calc(var(--pdf-h) + env(safe-area-inset-top) + 10px); }
-.editor:has(.pdf-pane.top) .brush-panel { top: calc(var(--pdf-h) + 124px); max-height: calc(100% - var(--pdf-h) - 134px); }
-.editor:has(.pdf-pane.bottom) .brush-panel { max-height: calc(100% - var(--pdf-h) - 134px); }
+.editor:has(.pdf-pane.top) .brush-panel { top: calc(var(--pdf-h) + var(--bar-h, 64px) + env(safe-area-inset-top) + 20px); max-height: calc(100% - var(--pdf-h) - var(--bar-h, 64px) - 40px); }
+.editor:has(.pdf-pane.bottom) .brush-panel { max-height: calc(100% - var(--pdf-h) - var(--bar-h, 64px) - 40px); }
 /* the narrower top bar wraps into more rows: keep the brush panel below them */
-.editor:has(.pdf-pane) .brush-panel { top: 124px; transform: none; max-height: calc(100% - 134px); }
+.editor:has(.pdf-pane) .brush-panel { top: calc(var(--bar-h, 64px) + env(safe-area-inset-top) + 20px); transform: none; max-height: calc(100% - var(--bar-h, 64px) - 40px); }
 /* the page strip stays on the notes side of the PDF */
 .editor:has(.pdf-pane.right) .page-strip { right: calc(var(--pdf-w) + 10px); }
 .editor:has(.pdf-pane.top) .page-strip { top: calc(var(--pdf-h) + env(safe-area-inset-top) + 70px); }

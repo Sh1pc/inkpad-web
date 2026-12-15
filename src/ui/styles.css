@@ -282,3 +282,8 @@ body.writing .lecture-panel { pointer-events: none; }
 .bar-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 10px; text-align: left; font-size: 15px; }
 .bar-menu button.selected { background: var(--accent-bg); color: var(--accent-text); }
 .bar-menu button:disabled { opacity: 0.4; }
+
+/* narrow screens: the wrapped top bar can be several rows tall, so the panel starts below it */
+@media (max-width: 700px) {
+  .brush-panel { top: calc(var(--bar-h, 64px) + env(safe-area-inset-top) + 20px); transform: none; max-height: calc(100% - var(--bar-h, 64px) - 40px); }
+}

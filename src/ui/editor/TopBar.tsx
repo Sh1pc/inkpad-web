@@ -30,9 +30,15 @@ function useWidth() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const editor = el.closest<HTMLElement>('.editor');
+    const measure = () => {
+      setWidth(el.clientWidth);
+      // the bar wraps into more rows on a narrow screen: panels below it read its height
+      editor?.style.setProperty('--bar-h', `${el.offsetHeight}px`);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setWidth(el.clientWidth);
+    measure();
     return () => ro.disconnect();
   }, []);
   return [ref, width] as const;
