@@ -104,7 +104,7 @@ describe('.inkpad backup', () => {
     const nb = normalizeNotebook({
       id: 'n1', pageIds: ['page-1'], sidePdf: 'a.pdf',
       recordings: [{ id: 'r1', file: 'r1.webm', startedAt: 5, durationMs: 9, marks: { s1: 100 } }],
-      pdfLinks: [{ id: 'l1', pageId: 'page-1', pdfPage: 2 }],
+      pdfLinks: [{ id: 'l1', pageId: 'page-1', pdfPage: 2, x: 0, y: 0, pdfY: 0 }],
     });
     const zip = buildBackup(
       { version: 1, notebooks: [nb], folders: [] },
