@@ -2,6 +2,7 @@
 import type { Notebook, Page } from '../model/types';
 import type { NotebookRepository } from '../storage/repository';
 import { applyCommand, invert, type EditCommand } from './commands';
+import { failing } from './failing';
 import { emptyStack, push, redo, undo, type UndoStack } from './undoStack';
 
 const SAVE_DELAY = 800;
@@ -19,13 +20,19 @@ export class DocumentSession {
   saveError: string | null = null;
 
   private constructor(
-    private readonly repo: NotebookRepository,
+    readonly repo: NotebookRepository,
     readonly notebookId: string,
     private pageList: readonly Page[],
   ) {}
 
   static async open(repo: NotebookRepository, notebookId: string): Promise<DocumentSession> {
     await repo.load();
+    // a session that still holds unsaved ink must not be replaced by the older copy on disk
+    const unsaved = failing.get().find((s) => s.notebookId === notebookId && s.repo === repo);
+    if (unsaved) {
+      await unsaved.flush();
+      if (unsaved.saveError) return unsaved;
+    }
     const nb = repo.notebook(notebookId);
     if (!nb) throw new Error('Тетрадь не найдена');
     const pages = await Promise.all(nb.pageIds.map((id) => repo.loadPage(id)));
@@ -104,28 +111,35 @@ export class DocumentSession {
 
   flush(): Promise<void> {
     this.cancelTimer();
-    const ids = [...this.dirty];
-    this.dirty.clear();
-    this.saving = this.saving.then(async () => {
-      for (const id of ids) {
-        const page = this.pageList.find((p) => p.id === id);
-        if (!page) continue;
-        try {
-          await this.repo.savePage(this.notebookId, page);
-          if (this.saveError) {
-            this.saveError = null;
-            this.emit();
-          }
-        } catch (error) {
-          console.error('Save failed', error);
-          this.dirty.add(id);
-          this.saveError = 'Не удалось сохранить. Проверьте свободное место.';
-          this.emit();
-          if (!this.held && this.timer === null) this.timer = setTimeout(() => void this.flush(), RETRY_DELAY);
-        }
-      }
-    });
+    this.saving = this.saving.then(() => this.save());
     return this.saving;
+  }
+
+  private async save(): Promise<void> {
+    let failed = false;
+    for (const id of [...this.dirty]) {
+      // a page or notebook deleted meanwhile has nothing to save
+      const page = this.repo.notebook(this.notebookId) && this.pageList.find((p) => p.id === id);
+      this.dirty.delete(id);
+      if (!page) continue;
+      try {
+        await this.repo.savePage(this.notebookId, page);
+      } catch (error) {
+        console.error('Save failed', error);
+        this.dirty.add(id);
+        failed = true;
+      }
+    }
+    if (failed) {
+      this.setError('Не удалось сохранить. Проверьте свободное место.');
+      if (!this.held && this.timer === null) this.timer = setTimeout(() => void this.flush(), RETRY_DELAY);
+    } else if (this.saveError) this.setError(null);
+  }
+
+  private setError(error: string | null): void {
+    this.saveError = error;
+    failing.set((list) => [...list.filter((s) => s !== this), ...(error ? [this] : [])]);
+    this.emit();
   }
 
   private applyTo(pageId: string, cmd: EditCommand): void {

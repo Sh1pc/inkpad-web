@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Editor } from './editor/Editor';
 import { Library } from './library/Library';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { SaveBanner } from './SaveBanner';
 import { useDarkTheme } from './theme';
 
 type Route = { name: 'library' } | { name: 'note'; id: string } | { name: 'settings'; from: string | null };
@@ -14,6 +15,15 @@ function readRoute(): Route {
 }
 
 export function App() {
+  return (
+    <>
+      <Screen />
+      <SaveBanner />
+    </>
+  );
+}
+
+function Screen() {
   const dark = useDarkTheme();
   const [route, setRoute] = useState<Route>(readRoute);
   useEffect(() => {

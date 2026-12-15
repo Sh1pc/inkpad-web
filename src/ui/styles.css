@@ -287,3 +287,13 @@ body.writing .lecture-panel { pointer-events: none; }
 @media (max-width: 700px) {
   .brush-panel { top: calc(var(--bar-h, 64px) + env(safe-area-inset-top) + 20px); transform: none; max-height: calc(100% - var(--bar-h, 64px) - 40px); }
 }
+
+/* unsaved ink */
+.save-banner { position: fixed; z-index: 40; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 16px); transform: translateX(-50%); width: min(520px, calc(100% - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px; border-radius: 16px; background: var(--glass-strong); border: 2px solid var(--danger); box-shadow: var(--shadow); }
+.save-banner strong { width: 100%; color: var(--danger); }
+.save-banner span { width: 100%; font-size: 13px; color: var(--text-2); }
+body.writing .save-banner { pointer-events: none; }
+
+/* page strip folded into a button on narrow screens */
+.strip-toggle { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 2; min-width: 48px; min-height: 48px; border-radius: 14px; font-weight: 600; }
+body.writing .strip-toggle { pointer-events: none; }

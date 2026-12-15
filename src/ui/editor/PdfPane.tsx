@@ -6,7 +6,7 @@ import { release } from '../../engine/tileCache';
 import { readPdfFile } from '../../pdf/importPdf';
 import { openPdf, pdfSizes, renderPdfPage, type PDFDocumentProxy } from '../../pdf/pdfjs';
 import { prefs, repository } from '../../state/services';
-import { useStore, useSubscribe } from '../hooks';
+import { useMedia, useStore, useSubscribe } from '../hooks';
 import type { EditorContext } from './context';
 import { docUi } from './docUi';
 
@@ -38,7 +38,7 @@ function useRefit({ session, engine }: EditorContext, side: string) {
 function Pane(props: EditorContext) {
   useSubscribe(repository);
   const p = useStore(prefs);
-  const portrait = usePortrait();
+  const portrait = useMedia('(orientation: portrait)');
   const pdfSide = paneSide(portrait, p);
   const split = portrait ? p.pdfSplitPortrait : p.pdfSplit;
   const [zoom, setZoom] = useState(1);
@@ -99,17 +99,6 @@ function Pane(props: EditorContext) {
         }} />
     </section>
   );
-}
-
-function usePortrait(): boolean {
-  const [portrait, set] = useState(() => matchMedia('(orientation: portrait)').matches);
-  useEffect(() => {
-    const q = matchMedia('(orientation: portrait)');
-    const on = () => set(q.matches);
-    q.addEventListener('change', on);
-    return () => q.removeEventListener('change', on);
-  }, []);
-  return portrait;
 }
 
 /** Draggable border between the PDF and the notes; the touch target is 44 px wide. */

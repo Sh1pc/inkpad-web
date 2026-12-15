@@ -101,7 +101,6 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
         <Panel key={key} session={session} engine={engine} lecture={lecture} zoom={zoom} dark={dark} close={close} />
       ))}
       {prefs.get().gestureHint && <p class="gesture-hint">Два пальца — масштаб и перемещение · касание двумя — отмена · тремя — повтор · удержание — меню</p>}
-      {session?.saveError && <p class="notice error toast">{session.saveError}</p>}
     </div>
   );
 }

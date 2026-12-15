@@ -26,7 +26,7 @@ function Tile({ choice, selected, onClick, children }: { choice: Choice; selecte
   const label = choice.infinite ? 'Бесконечный холст' : NAMES[choice.template];
   return (
     <div class="paper-tile">
-      <button type="button" class={`sheet-button${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={onClick}>
+      <button type="button" class={`sheet-button${selected ? ' selected' : ''}`} aria-label={`Бумага: ${label}`} aria-pressed={selected} onClick={onClick}>
         <span class={`sheet paper-${choice.template.toLowerCase()}${choice.infinite ? ' infinite' : ''}`}>
           {choice.infinite && <span class="infinity">∞</span>}
         </span>
