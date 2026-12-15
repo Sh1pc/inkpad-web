@@ -27,6 +27,8 @@ export interface EngineHost {
   viewportChanged(v: Viewport): void;
   /** A zigzag over ink erases it. */
   scratchOut?(): boolean;
+  /** Hold still at the end of a stroke to snap to a shape. */
+  holdToShape?(): boolean;
   /** Pen or finger held still: coordinates are CSS px inside the canvas. Without it long press does nothing. */
   radial?(phase: 'open' | 'move' | 'release' | 'cancel', x: number, y: number): void;
   /** A tap on a stroke; return true to take it (no ink is started). Optional. */
@@ -364,6 +366,7 @@ export class CanvasEngine {
       dark: this.dark && !page.background,
       scale: v.scale,
       scratchOut: this.host.scratchOut?.() ?? false,
+      holdToShape: this.host.holdToShape?.() ?? true,
       startInk: (tool: ToolType) => {
         this.ink.begin(tool, style.color, style.width, this.dark && !page.background, transform);
         return this.ink;

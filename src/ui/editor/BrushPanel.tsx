@@ -1,6 +1,6 @@
 /** Left panel: width, opacity and colours of the current tool. */
 import { alphaOf, cssRgb, rgbOf } from '../../model/color';
-import { toolSettings } from '../../state/services';
+import { prefs, toolSettings } from '../../state/services';
 import { styleOf, withColor, withOpacity, withWidth } from '../../state/toolSettings';
 import { toolById } from '../../tools/registry';
 import { useStore } from '../hooks';
@@ -8,12 +8,13 @@ import { ScratchToggle } from './ScratchToggle';
 
 export function BrushPanel() {
   const s = useStore(toolSettings);
+  const { floatingRail } = useStore(prefs);
   const tool = toolById(s.tool);
   const style = styleOf(s);
   const [min, max] = tool.widthRange;
   if (tool.hasWidth === false && !tool.hasColor) return null;
   return (
-    <aside class="brush-panel glass">
+    <aside class={`brush-panel glass${floatingRail ? ' floating' : ' pinned'}`}>
       <label>
         <small>Размер</small>
         <input type="range" min={min} max={max} step={0.5} value={style.width}

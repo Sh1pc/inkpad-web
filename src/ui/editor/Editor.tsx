@@ -18,6 +18,7 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
   const [error, setError] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   useSubscribe(session);
+  useSubscribe(prefs);
 
   useEffect(() => {
     let alive = true;
@@ -58,7 +59,11 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
         },
         viewportChanged: (v) => setZoom(v.scale),
         scratchOut: () => prefs.get().scratchOut,
-        radial,
+        holdToShape: () => prefs.get().holdToShape,
+        // read on every press, so the setting works without reopening the notebook
+        get radial() {
+          return prefs.get().radialMenu ? radial : undefined;
+        },
       },
       { desynchronized: prefs.get().desynchronized, backgrounds: createBackgrounds(repository) },
     );
@@ -95,6 +100,7 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
       {session && lecture && PANELS.map(({ id: key, component: Panel }) => (
         <Panel key={key} session={session} engine={engine} lecture={lecture} zoom={zoom} dark={dark} close={close} />
       ))}
+      {prefs.get().gestureHint && <p class="gesture-hint">Два пальца — масштаб и перемещение · касание двумя — отмена · тремя — повтор · удержание — меню</p>}
       {session?.saveError && <p class="notice error toast">{session.saveError}</p>}
     </div>
   );

@@ -25,6 +25,8 @@ export interface Prefs {
   readonly radialMenu: boolean;
   /** editor: mini-map of the whole canvas */
   readonly minimap: boolean;
+  /** which corner the mini-map sits in; top right keeps it away from the writing hand */
+  readonly minimapCorner: 'tl' | 'tr' | 'bl' | 'br';
   /** editor: gesture hint line at the bottom */
   readonly gestureHint: boolean;
 }
@@ -45,5 +47,6 @@ export const defaultPrefs: Prefs = {
   holdToShape: true,
   radialMenu: true,
   minimap: true,
+  minimapCorner: 'tr',
   gestureHint: false,
 };

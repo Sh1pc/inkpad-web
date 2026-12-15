@@ -10,7 +10,7 @@ import { DocButtons } from './DocButtons';
 
 export function TopBar({ session, engine, lecture, zoom, dark, close }: EditorContext) {
   const tools = useStore(toolSettings);
-  const { fingerDraw } = useStore(prefs);
+  const { fingerDraw, toolbarVisible } = useStore(prefs);
   useSubscribe(lecture);
   const addPage = () => {
     session.addPage().then(
@@ -24,6 +24,17 @@ export function TopBar({ session, engine, lecture, zoom, dark, close }: EditorCo
       },
     );
   };
+  if (!toolbarVisible) {
+    // the bar is hidden by setting: keep a way back and a way to show it again
+    return (
+      <nav class="top-bar">
+        <div class="glass group">
+          <IconButton icon={ICONS.back} title="К библиотеке" onClick={close} />
+          <IconButton icon={ICONS.gear} title="Показать верхнюю панель" onClick={() => prefs.set((p) => ({ ...p, toolbarVisible: true }))} />
+        </div>
+      </nav>
+    );
+  }
   return (
     <nav class="top-bar">
       <div class="glass group">
