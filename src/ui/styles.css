@@ -275,3 +275,10 @@ body.writing .lecture-panel { pointer-events: none; }
 .tile-label.selected { color: var(--accent-text); font-weight: 600; }
 .canvas-bg { margin-top: 8px; }
 .gesture-hint { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 8px); transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 10px; background: var(--glass-strong); color: var(--text-2); font-size: 12px; pointer-events: none; max-width: 90%; text-align: center; }
+
+/* top bar overflow menu */
+.bar-menu-scrim { position: fixed; inset: 0; z-index: 20; pointer-events: auto; }
+.bar-menu { position: absolute; top: calc(env(safe-area-inset-top) + 62px); right: max(10px, env(safe-area-inset-right)); display: flex; flex-direction: column; padding: 6px; min-width: 220px; }
+.bar-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 10px; text-align: left; font-size: 15px; }
+.bar-menu button.selected { background: var(--accent-bg); color: var(--accent-text); }
+.bar-menu button:disabled { opacity: 0.4; }
