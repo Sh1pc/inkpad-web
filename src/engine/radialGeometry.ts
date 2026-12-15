@@ -5,6 +5,8 @@ export interface RadialGeometry {
   readonly outerR: number;
   readonly outerCount: number;
   readonly innerCount: number;
+  /** extra reach beyond outerR that still counts, for a finger that drifts a little */
+  readonly slop?: number;
 }
 
 export interface RadialHit {
@@ -12,10 +14,10 @@ export interface RadialHit {
   readonly index: number;
 }
 
-/** (dx, dy) from the menu centre. Selection is by direction, so going past the ring still counts. */
+/** (dx, dy) from the menu centre. Selection is by direction, but beyond the ring (plus slop) nothing is picked. */
 export function radialHit(g: RadialGeometry, dx: number, dy: number): RadialHit | null {
   const r = Math.hypot(dx, dy);
-  if (r < g.innerR) return null;
+  if (r < g.innerR || r > g.outerR + (g.slop ?? 0)) return null;
   const outer = r >= g.ringR;
   const n = outer ? g.outerCount : g.innerCount;
   if (n <= 0) return null;

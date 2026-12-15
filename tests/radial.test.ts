@@ -22,8 +22,12 @@ describe('radial menu geometry', () => {
   it('has an inner ring of colours', () => {
     expect(radialHit(ring, 50, 0)).toEqual({ outer: false, index: 1 });
   });
-  it('still picks a sector when the pen goes beyond the ring', () => {
-    expect(radialHit(ring, 900, 0)).toEqual({ outer: true, index: 2 });
+  it('picks nothing beyond the ring', () => {
+    expect(radialHit(ring, 900, 0)).toBeNull();
+    expect(radialHit(ring, 141, 0)).toBeNull();
+  });
+  it('allows slop beyond the ring', () => {
+    expect(radialHit({ ...ring, slop: 20 }, 150, 0)).toEqual({ outer: true, index: 2 });
   });
 });
 
