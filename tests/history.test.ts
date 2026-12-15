@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyCommand, invert } from '../src/history/commands';
-import { DocumentSession } from '../src/history/session';
+import { DocumentSession, RETRY_DELAY } from '../src/history/session';
 import { emptyStack, push, redo, undo, UNDO_LIMIT } from '../src/history/undoStack';
 import { emptyPage } from '../src/model/library';
 import { MemoryStore } from '../src/storage/fileStore';
@@ -20,6 +20,34 @@ describe('commands', () => {
     const next = applyCommand(page, cmd);
     expect(ids(next)).toEqual(['1', 'a', 'b', '3']);
     expect(ids(applyCommand(next, invert(cmd)))).toEqual(['1', '2', '3']);
+  });
+});
+
+describe('save failures', () => {
+  it('keeps the changes and retries until the storage accepts them', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = new MemoryStore();
+      const repo = new NotebookRepository(store);
+      const nb = await repo.createNotebook('Т', 'GRID');
+      const session = await DocumentSession.open(repo, nb.id);
+      const real = store.write.bind(store);
+      let full = true;
+      store.write = async (w) => {
+        if (full) throw new Error('quota');
+        return real(w);
+      };
+      session.commit(session.pages[0]!.id, { type: 'add', strokes: [stroke('1')] });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(session.saveError).not.toBeNull();
+      full = false;
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY + 100);
+      expect(session.saveError).toBeNull();
+      const reopened = await DocumentSession.open(new NotebookRepository(store), nb.id);
+      expect(ids(reopened.pages[0]!)).toEqual(['1']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
