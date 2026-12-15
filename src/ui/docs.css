@@ -6,10 +6,20 @@
 .chip { padding: 6px 10px; border-radius: 8px; border: 0.5px solid var(--hairline); font-size: 13px; color: var(--text-2); }
 .share-main { flex: 1; justify-content: center; }
 
-.editor { --pdf-w: min(42%, 560px); }
+.editor { --pdf-share: 0.42; --pdf-w: calc(var(--pdf-share) * 100%); --pdf-h: calc(var(--pdf-share) * 100%); }
 .pdf-pane { position: absolute; top: 0; bottom: 0; width: var(--pdf-w); display: flex; flex-direction: column; background: var(--canvas); }
 .pdf-pane.left { left: 0; border-right: 1px solid var(--hairline); }
 .pdf-pane.right { right: 0; border-left: 1px solid var(--hairline); }
+.pdf-pane.top { top: 0; bottom: auto; left: 0; right: 0; width: auto; height: var(--pdf-h); border-bottom: 1px solid var(--hairline); }
+.pdf-pane.bottom { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: var(--pdf-h); border-top: 1px solid var(--hairline); }
+.pdf-divider { position: absolute; z-index: 3; touch-action: none; }
+.pdf-divider::after { content: ''; position: absolute; background: var(--hairline); border-radius: 2px; }
+.pdf-divider.left, .pdf-divider.right { top: 0; bottom: 0; width: 44px; cursor: col-resize; }
+.pdf-divider.left { right: -22px; } .pdf-divider.right { left: -22px; }
+.pdf-divider.left::after, .pdf-divider.right::after { left: 19px; width: 6px; top: calc(50% - 24px); height: 48px; }
+.pdf-divider.top, .pdf-divider.bottom { left: 0; right: 0; height: 44px; cursor: row-resize; }
+.pdf-divider.top { bottom: -22px; } .pdf-divider.bottom { top: -22px; }
+.pdf-divider.top::after, .pdf-divider.bottom::after { top: 19px; height: 6px; left: calc(50% - 24px); width: 48px; }
 .pdf-pane header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: calc(env(safe-area-inset-top) + 6px) 6px 6px; background: var(--glass-strong); }
 .pdf-pane .spacer { flex: 1; }
 .pane-button { min-width: 40px; min-height: 40px; padding: 0 8px; border-radius: 10px; color: var(--accent-text); font-size: 14px; }
@@ -24,5 +34,8 @@
 .editor:has(.pdf-pane.right) .canvas-host { right: var(--pdf-w); }
 .editor:has(.pdf-pane.left) :is(.top-bar, .brush-panel) { left: calc(var(--pdf-w) + 10px); }
 .editor:has(.pdf-pane.right) .top-bar { right: calc(var(--pdf-w) + 10px); }
+.editor:has(.pdf-pane.top) .canvas-host { top: var(--pdf-h); }
+.editor:has(.pdf-pane.bottom) .canvas-host { bottom: var(--pdf-h); }
+.editor:has(.pdf-pane.top) :is(.top-bar, .brush-panel) { margin-top: var(--pdf-h); }
 /* the narrower top bar wraps into more rows: keep the brush panel below them */
 .editor:has(.pdf-pane) .brush-panel { top: 124px; transform: none; max-height: calc(100% - 134px); }
