@@ -29,6 +29,8 @@ export interface Prefs {
   readonly minimapCorner: 'tl' | 'tr' | 'bl' | 'br';
   /** editor: gesture hint line at the bottom */
   readonly gestureHint: boolean;
+  /** narrow screens: the page strip is unfolded */
+  readonly pageStripOpen: boolean;
 }
 
 export const defaultPrefs: Prefs = {
@@ -49,4 +51,5 @@ export const defaultPrefs: Prefs = {
   minimap: true,
   minimapCorner: 'tr',
   gestureHint: false,
+  pageStripOpen: false,
 };

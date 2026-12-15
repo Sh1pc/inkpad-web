@@ -46,3 +46,5 @@
 .editor:has(.pdf-pane.right) .page-strip { right: calc(var(--pdf-w) + 10px); }
 .editor:has(.pdf-pane.top) .page-strip { top: calc(var(--pdf-h) + env(safe-area-inset-top) + 70px); }
 .editor:has(.pdf-pane.bottom) .page-strip { bottom: calc(var(--pdf-h) + 16px); }
+.editor:has(.pdf-pane.right) .strip-toggle { right: calc(var(--pdf-w) + 10px); }
+.editor:has(.pdf-pane.bottom) .strip-toggle { bottom: calc(var(--pdf-h) + 16px); }

@@ -34,6 +34,8 @@ export class PageImages {
   private previews = new Map<string, Picture>();
   private pending = new Map<string, { ref: BackgroundRef; width: number }>();
   private visible = new Set<string>();
+  /** what was last asked for each page, so a dropped request can be made again once it is on screen */
+  private wanted = new Map<string, { ref: BackgroundRef; width: number }>();
   private listeners = new Set<(ref: BackgroundRef) => void>();
   private inFlight: string | null = null;
   private disposed = false;
@@ -47,10 +49,17 @@ export class PageImages {
 
   keepVisible(refs: readonly BackgroundRef[]): void {
     this.visible = new Set(refs.map(backgroundKey));
+    // a tile drawn earlier will not call get() again: ask for what is on screen and still missing
+    for (const key of this.visible) {
+      const want = this.wanted.get(key);
+      if (!want || this.pending.has(key)) continue;
+      if ((this.full.get(key)?.width ?? 0) < want.width) this.request(key, want.ref, want.width);
+    }
   }
 
   get(ref: BackgroundRef, widthPx: number): Picture | null {
     const key = backgroundKey(ref);
+    this.wanted.set(key, { ref, width: widthPx });
     const hit = this.full.get(key);
     if (hit) {
       this.full.delete(key);
@@ -63,6 +72,7 @@ export class PageImages {
   dispose(): void {
     this.disposed = true;
     this.pending.clear();
+    this.wanted.clear();
     this.listeners.clear();
     this.full.forEach((e) => e.picture.close?.());
     this.previews.forEach((p) => p.close?.());
@@ -75,14 +85,20 @@ export class PageImages {
     if (this.disposed || key === this.inFlight) return;
     this.pending.delete(key);
     this.pending.set(key, { ref, width });
-    // after fast scrolling only the newest requests matter; dropped ones are asked again when drawn
-    while (this.pending.size > MAX_PENDING) this.pending.delete(this.pending.keys().next().value!);
+    // after fast scrolling only the newest requests matter; pages on screen are never dropped,
+    // and a dropped one is asked again by keepVisible when it comes back
+    for (const old of this.pending.keys()) {
+      if (this.pending.size <= MAX_PENDING) break;
+      if (!this.visible.has(old)) this.pending.delete(old);
+    }
     if (this.inFlight === null) void this.drain();
   }
 
   private async drain(): Promise<void> {
     for (;;) {
-      const key = [...this.pending.keys()].pop();
+      const queued = [...this.pending.keys()];
+      // newest first, pages on screen before the rest
+      const key = queued.filter((k) => this.visible.has(k)).pop() ?? queued.pop();
       if (key === undefined || this.disposed) break;
       const { ref, width } = this.pending.get(key)!;
       this.pending.delete(key);
@@ -95,7 +111,8 @@ export class PageImages {
           this.listeners.forEach((l) => l(ref));
         }
       } catch (error) {
-        // nothing is cached, so the next draw tries again
+        // nothing is cached, so the next draw tries again (not every frame)
+        this.wanted.delete(key);
         (this.options.onError ?? ((e) => console.error('Background render failed', e)))(error);
       }
       this.inFlight = null;

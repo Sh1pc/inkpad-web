@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { prefs } from '../../state/services';
+import { useMedia, useStore } from '../hooks';
 import { ICONS, IconButton } from '../components';
 import { PageThumb } from '../PageThumb';
 import type { EditorContext } from './context';
@@ -11,6 +13,9 @@ const fail = (what: string) => (e: unknown) => {
 /** Thumbnails of every page of an A4 notebook: tap to jump, and add, move or delete pages. */
 export function PageStrip({ session, engine }: EditorContext) {
   const [current, setCurrent] = useState(0);
+  const narrow = useMedia('(max-width: 600px)');
+  const { pageStripOpen } = useStore(prefs);
+  const setOpen = (open: boolean) => prefs.set((p) => ({ ...p, pageStripOpen: open }));
   if (session.notebook.infinite) return null;
 
   const pages = session.pages;
@@ -32,6 +37,14 @@ export function PageStrip({ session, engine }: EditorContext) {
     session.deletePage(id).then(() => go(Math.max(0, index - 1)), fail('Не удалось удалить страницу'));
   };
 
+  if (narrow && !pageStripOpen) {
+    return (
+      <button class="glass strip-toggle" aria-label={`Страницы: ${index + 1} из ${pages.length}. Развернуть`} onClick={() => setOpen(true)}>
+        {index + 1}/{pages.length}
+      </button>
+    );
+  }
+
   return (
     <aside class="glass page-strip" aria-label="Страницы">
       <div class="strip-list">
@@ -43,6 +56,7 @@ export function PageStrip({ session, engine }: EditorContext) {
         ))}
       </div>
       <div class="strip-actions">
+        {narrow && <IconButton icon={ICONS.close} title="Свернуть страницы" onClick={() => setOpen(false)} />}
         <IconButton icon={ICONS.addPage} title="Добавить страницу" onClick={add} />
         <IconButton icon={ICONS.up} title="Переставить выше" disabled={index === 0} onClick={() => move(-1)} />
         <IconButton icon={ICONS.down} title="Переставить ниже" disabled={index >= pages.length - 1} onClick={() => move(1)} />

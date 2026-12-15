@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readBackup } from '../src/format/backup';
+import { decodePage } from '../src/format/pageCodec';
+import { failing } from '../src/history/failing';
 import { applyCommand, invert } from '../src/history/commands';
 import { DocumentSession, RETRY_DELAY } from '../src/history/session';
 import { emptyStack, push, redo, undo, UNDO_LIMIT } from '../src/history/undoStack';
@@ -48,6 +51,32 @@ describe('save failures', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('unsaved ink', () => {
+  it('survives leaving the notebook and goes into the emergency copy', async () => {
+    const store = new MemoryStore();
+    const repo = new NotebookRepository(store);
+    const nb = await repo.createNotebook('Т', 'GRID');
+    const session = await DocumentSession.open(repo, nb.id);
+    const real = store.write.bind(store);
+    let full = true;
+    store.write = async (w) => {
+      if (full) throw new Error('quota');
+      return real(w);
+    };
+    session.commit(session.pages[0]!.id, { type: 'add', strokes: [stroke('1')] });
+    await session.flush();
+    expect(failing.get()).toEqual([session]);
+    expect(await DocumentSession.open(repo, nb.id)).toBe(session);
+    const copy = readBackup(await repo.exportBackup(session.pages));
+    const page = decodePage(copy.files.get(`pages/${copy.library.notebooks[0]!.pageIds[0]}.inkp`)!);
+    expect(page.strokes).toHaveLength(1);
+    full = false;
+    await session.flush();
+    expect(failing.get()).toEqual([]);
+    expect(session.saveError).toBeNull();
   });
 });
 

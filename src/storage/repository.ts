@@ -295,13 +295,15 @@ export class NotebookRepository {
     });
   }
 
-  async exportBackup(): Promise<Uint8Array> {
+  /** `unsaved` pages (still only in memory) replace what is on disk. */
+  async exportBackup(unsaved: readonly Page[] = []): Promise<Uint8Array> {
     await this.load();
     const files = new Map<string, Uint8Array>();
     for (const path of [...(await this.store.list('pages/')), ...(await this.store.list('assets/'))]) {
       const data = await this.store.read(path);
       if (data) files.set(path, data);
     }
+    for (const page of unsaved) files.set(`pages/${page.id}.inkp`, encodePage(page));
     return buildBackup(this.lib, files);
   }
 

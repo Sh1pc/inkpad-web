@@ -56,6 +56,31 @@ describe('page background cache', () => {
     expect(images.get(ref(0), 100)).not.toBeNull();
   });
 
+  it('draws every page left on screen after a fast scroll', async () => {
+    const { images, rendered } = fake(1e9);
+    // the engine names the visible pages, then paints; the next frames scroll on without waiting
+    for (let i = 0; i < 40; i++) {
+      images.keepVisible([ref(i)]);
+      images.get(ref(i), 100);
+    }
+    // scroll back to pages whose requests were dropped: their tiles are cached, so no get() is called
+    images.keepVisible([ref(3), ref(4)]);
+    for (let i = 0; i < 40; i++) await tick();
+    expect(rendered).toContain('3@100');
+    expect(rendered).toContain('4@100');
+    // on-screen pages come first (page 0 was already being rendered)
+    expect(rendered.slice(1, 3).sort()).toEqual(['3@100', '4@100']);
+  });
+
+  it('never drops requests for visible pages, however many', async () => {
+    const { images, rendered } = fake(1e9);
+    const refs = Array.from({ length: 20 }, (_, i) => ref(i));
+    images.keepVisible(refs);
+    refs.forEach((r) => images.get(r, 100));
+    for (let i = 0; i < 40; i++) await tick();
+    expect(rendered).toHaveLength(20);
+  });
+
   it('retries after a failed render', async () => {
     let calls = 0;
     const images = new PageImages(async () => {
