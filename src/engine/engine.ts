@@ -4,7 +4,7 @@ import { strokeAt } from '../ink/hit';
 import type { Page, ToolType } from '../model/types';
 import type { PageImages } from '../pdf/pageImages';
 import type { ToolDefinition, ToolEnv, ToolSession, ToolStyle } from '../tools/types';
-import { Gestures } from './gestures';
+import { Gestures, isPalmTouch, MAX_FINGERTIP } from './gestures';
 import { createLayers, type Layers } from './layers';
 import { pageAt } from './layout';
 import { LongPress } from './longPress';
@@ -47,8 +47,6 @@ interface Writing {
 const GESTURE_GRACE_MS = 250;
 const MARGIN = 16;
 const TOP_MARGIN = 76;
-/** Wider contacts are a palm, not a finger (CSS px). */
-const MAX_FINGERTIP = 70;
 const isFingertip = (e: PointerEvent) => Math.max(e.width, e.height) < MAX_FINGERTIP;
 /** How close (CSS px) a tap must be to a stroke to count as touching it. */
 const TAP_RADIUS = 14;
@@ -58,6 +56,8 @@ export class CanvasEngine {
   private readonly scene = new Scene();
   private readonly ink: LiveInk;
   private readonly gestures = new Gestures();
+  /** when the pen last touched down or lifted (performance.now clock), null before the first stroke */
+  private lastPenAt: number | null = null;
   private readonly observer: ResizeObserver;
   private readonly abort = new AbortController();
   private view: Viewport = { scale: 1, offsetX: 0, offsetY: 0 };
@@ -249,6 +249,11 @@ export class CanvasEngine {
     );
   }
 
+  private penIdleMs(now: number): number | null {
+    if (this.lastPenAt === null) return null;
+    return Math.abs(now - this.lastPenAt);
+  }
+
   private down(e: PointerEvent): void {
     e.preventDefault();
     if (e.button === 0 && this.tapStroke(e)) return;
@@ -263,6 +268,8 @@ export class CanvasEngine {
     if (!palm) this.press.cancel();
     if (e.pointerType === 'touch') {
       const w = this.writingNow;
+      // a palm landing between strokes (or right after the pen) must not move the canvas
+      if (!w && !this.gestures.active && isPalmTouch(Math.max(e.width, e.height), this.penIdleMs(e.timeStamp))) return;
       if (w && !w.finger) return; // palm while the pen is writing
       if (w && e.timeStamp - w.startedAt > GESTURE_GRACE_MS) return;
       if (w) {
@@ -283,6 +290,7 @@ export class CanvasEngine {
       return;
     }
     if (e.button !== 0) return;
+    this.lastPenAt = e.timeStamp;
     this.gestures.reset(); // a resting palm must not scroll while writing
     this.capture(e.pointerId);
     this.startWriting(e, rect);
@@ -434,6 +442,7 @@ export class CanvasEngine {
     const w = this.writingNow;
     if (!w) return;
     this.writingNow = null;
+    if (!w.finger) this.lastPenAt = performance.now();
     try {
       w.session.end();
     } finally {
