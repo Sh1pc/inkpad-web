@@ -42,7 +42,12 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,pfb,ttf}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,pfb,ttf}'],
+        // android/latest.json is read by the Android app's updater: it must always come from the network.
+        globIgnores: ['android/**'],
+        navigateFallbackDenylist: [/\/android\//],
+      },
     }),
   ],
 });
