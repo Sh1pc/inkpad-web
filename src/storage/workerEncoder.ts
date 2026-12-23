@@ -1,4 +1,4 @@
-import { encodePage } from '../format/pageCodec';
+import { encodeBody, encodePage } from '../format/pageCodec';
 import type { PageEncoder } from './repository';
 
 type Reply = { id: number; bytes?: Uint8Array; error?: string };
@@ -30,8 +30,9 @@ export function createWorkerEncoder(): PageEncoder {
         }
       };
       if (!worker) return fallback();
+      const body = encodeBody(page);
       const id = ++next;
       pending.set(id, { resolve, reject, fallback });
-      worker.postMessage({ id, page });
+      worker.postMessage({ id, body }, [body.buffer as ArrayBuffer]);
     });
 }

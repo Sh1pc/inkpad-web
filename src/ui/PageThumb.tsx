@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { paintStroke } from '../engine/strokePainter';
+import { release } from '../engine/tileCache';
 import { strokeBounds, union, type Rect } from '../ink/geometry';
 import { PAGE_HEIGHT, PAGE_WIDTH, type Page } from '../model/types';
 
@@ -31,15 +32,52 @@ export function drawThumb(canvas: HTMLCanvasElement, page: Page): void {
   for (const s of page.strokes) paintStroke(ctx, s, false);
 }
 
+const WIDTH = 240;
+const HEIGHT = 320;
+const REDRAW_DELAY = 1200;
+
+export function useNear(ref: { current: HTMLElement | null }): boolean {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), { rootMargin: '300px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return near;
+}
+
 /** Miniature of one page on its paper; `page` null shows an empty sheet. */
 export function PageThumb({ page }: { page: Page | null }) {
+  const box = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef<Page | null>(null);
+  const near = useNear(box);
   useEffect(() => {
-    if (page && canvas.current) drawThumb(canvas.current, page);
-  }, [page]);
+    const el = canvas.current;
+    if (!el) return;
+    if (!near) {
+      release(el);
+      drawn.current = null;
+      return;
+    }
+    if (!page || drawn.current === page) return;
+    const draw = () => {
+      if (el.width !== WIDTH) {
+        el.width = WIDTH;
+        el.height = HEIGHT;
+      }
+      drawThumb(el, page);
+      drawn.current = page;
+    };
+    const timer = setTimeout(draw, drawn.current ? REDRAW_DELAY : 0);
+    return () => clearTimeout(timer);
+  }, [page, near]);
+  useEffect(() => () => void (canvas.current && release(canvas.current)), []);
   return (
-    <span class={`thumb${page ? ` paper-${page.template.toLowerCase()}` : ''}`}>
-      <canvas ref={canvas} width={240} height={320} />
+    <span ref={box} class={`thumb${page ? ` paper-${page.template.toLowerCase()}` : ''}`}>
+      <canvas ref={canvas} width={0} height={0} />
     </span>
   );
 }

@@ -210,7 +210,7 @@ export function Library({ dark, open, openSettings }: { dark: boolean; open(id: 
           Установите приложение, чтобы конспекты не пропали и работали без сети: «Поделиться» → «На экран „Домой“».
         </p>
       )}
-      {error && <p class="notice error">{error}</p>}
+      {error && <p class="notice error" onClick={() => setError(null)}>{error}</p>}
 
       {!searching && (
         <nav class="crumbs">

@@ -43,7 +43,9 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
           session.commit(pageId, cmd);
           audio.onCommit(cmd);
         },
-        strokeTapped: (_pageId, strokeId) => audio.tapStroke(strokeId),
+        get strokeTapped() {
+          return audio.listening ? (_pageId: string, strokeId: string) => audio.tapStroke(strokeId) : undefined;
+        },
         tool: () => {
           const s = toolSettings.get();
           return { def: toolById(s.tool), style: styleOf(s) };
@@ -57,7 +59,7 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
           document.body.classList.toggle('writing', active);
           session.hold(active);
         },
-        viewportChanged: (v) => setZoom(v.scale),
+        viewportChanged: (v) => setZoom(Math.round(v.scale * 100) / 100),
         scratchOut: () => prefs.get().scratchOut,
         holdToShape: () => prefs.get().holdToShape,
         // read on every press, so the setting works without reopening the notebook

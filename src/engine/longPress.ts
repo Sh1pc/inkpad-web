@@ -22,6 +22,10 @@ export class LongPress {
     if (Math.hypot(x - this.x, y - this.y) > SLOP) this.cancel();
   }
 
+  get waiting(): boolean {
+    return this.timer !== null;
+  }
+
   cancel(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;

@@ -1,7 +1,7 @@
 /** "Отправить": which pages, which format, an optional question. Port of editor/SendSheet.kt. */
 import { useEffect, useState } from 'preact/hooks';
 import { exportFiles, type ExportFormat } from '../../export/render';
-import { currentPage, scopeIndices, type ExportScope } from '../../export/region';
+import { scopeIndices, type ExportScope } from '../../export/region';
 import { createPictureRenderer } from '../../pdf/backgrounds';
 import { repository } from '../../state/services';
 import { Dialog } from '../components';
@@ -42,7 +42,7 @@ function SendDialog({ session, engine }: EditorContext) {
   const [format, setFormat] = useState<ExportFormat>('pdf');
   const [question, setQuestion] = useState('');
   const { pages, notebook } = session;
-  const [current] = useState(() => (engine ? currentPage(pages, engine.viewport, window.innerHeight) : 0));
+  const [current] = useState(() => (engine?.currentPage() ?? 0));
 
   let indices: number[] = [];
   let rangeError: string | null = null;

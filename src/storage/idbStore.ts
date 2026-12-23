@@ -1,10 +1,12 @@
 import type { FileStore, FileWrite } from './fileStore';
 
 const OBJECTS = 'files';
+const LOCK_WAIT = 4000;
 
 /** IndexedDB implementation; one transaction per `write` call makes saves atomic. */
 export class IdbStore implements FileStore {
   private db: Promise<IDBDatabase> | null = null;
+  private channel: BroadcastChannel | null = null;
 
   constructor(private readonly name = 'inkpad') {}
 
@@ -30,37 +32,81 @@ export class IdbStore implements FileStore {
     return this.db;
   }
 
-  async read(path: string): Promise<Uint8Array | null> {
+  private async transaction<T>(mode: IDBTransactionMode, run: (tx: IDBTransaction, resolve: (value: T) => void) => void): Promise<T> {
+    const attempt = (db: IDBDatabase) =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(OBJECTS, mode);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('Сохранение прервано'));
+        run(tx, resolve);
+      });
     const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(OBJECTS, 'readonly').objectStore(OBJECTS).get(path);
+    try {
+      return await attempt(db);
+    } catch (error) {
+      if (!isLostConnection(error)) throw error;
+      this.forget(db);
+      return attempt(await this.open());
+    }
+  }
+
+  private forget(db: IDBDatabase): void {
+    db.close();
+    this.db = null;
+  }
+
+  read(path: string): Promise<Uint8Array | null> {
+    return this.transaction('readonly', (tx, resolve) => {
+      const req = tx.objectStore(OBJECTS).get(path);
       req.onsuccess = () => resolve((req.result as Uint8Array | undefined) ?? null);
-      req.onerror = () => reject(req.error);
     });
   }
 
   async write(writes: readonly FileWrite[]): Promise<void> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(OBJECTS, 'readwrite');
+    await this.transaction<void>('readwrite', (tx, resolve) => {
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error ?? new Error('Сохранение прервано'));
       const store = tx.objectStore(OBJECTS);
       for (const w of writes) w.data ? store.put(w.data, w.path) : store.delete(w.path);
     });
+    this.channel?.postMessage(null);
   }
 
-  async list(prefix: string): Promise<string[]> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const range = IDBKeyRange.bound(prefix, prefix + '￿');
-      const req = db.transaction(OBJECTS, 'readonly').objectStore(OBJECTS).getAllKeys(range);
+  list(prefix: string): Promise<string[]> {
+    return this.transaction('readonly', (tx, resolve) => {
+      const req = tx.objectStore(OBJECTS).getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff'));
       req.onsuccess = () => resolve(req.result as string[]);
-      req.onerror = () => reject(req.error);
     });
   }
+
+  async exclusive<T>(run: () => Promise<T>): Promise<T> {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (!locks) return run();
+    const wait = new AbortController();
+    const timer = setTimeout(() => wait.abort(), LOCK_WAIT);
+    let entered = false;
+    try {
+      return await locks.request(`inkpad-${this.name}`, { signal: wait.signal }, () => {
+        entered = true;
+        clearTimeout(timer);
+        return run();
+      });
+    } catch (error) {
+      if (entered || !wait.signal.aborted) throw error;
+      return run();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  onExternalWrite(listener: () => void): void {
+    if (typeof BroadcastChannel === 'undefined') return;
+    this.channel ??= new BroadcastChannel(`inkpad-${this.name}`);
+    this.channel.onmessage = listener;
+  }
 }
+
+const isLostConnection = (error: unknown): boolean =>
+  error instanceof Error && (error.name === 'InvalidStateError' || error.name === 'UnknownError');
 
 /** Asks the browser not to evict our data. */
 export async function requestPersistence(): Promise<boolean> {

@@ -1,7 +1,6 @@
 /** A PDF beside the notes. Port of editor/ui/PdfPane.kt. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { clampSplit, paneSide } from './pdfLayout';
-import { currentPage } from '../../export/region';
 import { release } from '../../engine/tileCache';
 import { readPdfFile } from '../../pdf/importPdf';
 import { openPdf, pdfSizes, renderPdfPage, type PDFDocumentProxy } from '../../pdf/pdfjs';
@@ -23,7 +22,7 @@ function useRefit({ session, engine }: EditorContext, side: string) {
   useEffect(() => {
     const refit = () => {
       if (!engine || session.notebook.infinite) return;
-      const page = currentPage(session.pages, engine.viewport, window.innerHeight);
+      const page = engine.currentPage();
       // two frames: the engine learns its new size first
       requestAnimationFrame(() => requestAnimationFrame(() => {
         engine.resetView();
@@ -164,14 +163,14 @@ function PdfPages({ file, zoom }: { file: string; zoom: number }) {
   return (
     <div class="pdf-scroll">
       <div class="pdf-sheets" style={{ width: `${zoom * 100}%` }}>
-        {loaded.ratios.map((ratio, i) => <Sheet key={i} doc={loaded.doc} index={i} ratio={ratio} zoom={zoom} />)}
+        {loaded.ratios.map((ratio, i) => <Sheet key={i} doc={loaded.doc} index={i} ratio={ratio} />)}
       </div>
     </div>
   );
 }
 
 /** Rendered only near the screen, and rendered again when it comes back. */
-function Sheet({ doc, index, ratio, zoom }: { doc: PDFDocumentProxy; index: number; ratio: number; zoom: number }) {
+function Sheet({ doc, index, ratio }: { doc: PDFDocumentProxy; index: number; ratio: number }) {
   const box = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -180,12 +179,17 @@ function Sheet({ doc, index, ratio, zoom }: { doc: PDFDocumentProxy; index: numb
   useEffect(() => {
     const el = box.current!;
     const visible = new IntersectionObserver(([e]) => setNear(e!.isIntersecting), { root: el.closest('.pdf-scroll'), rootMargin: '100% 0px' });
-    const size = new ResizeObserver(() => setWidth(el.clientWidth));
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const size = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setWidth(el.clientWidth), holder.current?.firstChild ? 150 : 0);
+    });
     visible.observe(el);
     size.observe(el);
     return () => {
       visible.disconnect();
       size.disconnect();
+      if (timer) clearTimeout(timer);
       drop(holder.current);
     };
   }, []);
@@ -204,7 +208,7 @@ function Sheet({ doc, index, ratio, zoom }: { doc: PDFDocumentProxy; index: numb
       (e: unknown) => alive && console.error('PDF page failed', e),
     );
     return () => void (alive = false);
-  }, [near, width, zoom]);
+  }, [near, width]);
 
   return (
     <div class="pdf-sheet" ref={box} style={{ aspectRatio: `1 / ${ratio}` }}>

@@ -1,19 +1,23 @@
 /** Single source of truth for notebooks, folders and pages. */
 import { buildBackup, readBackup } from '../format/backup';
-import { decodePage, encodePage } from '../format/pageCodec';
+import { decodeBackground, decodePage, encodePage } from '../format/pageCodec';
 import { COVER_COLORS } from '../model/color';
 import { newId } from '../model/ids';
 import {
   addFolder, deleteFolder, emptyLibrary, emptyPage, moveNotebooks, normalizeNotebook, parseLibrary, removeNotebooks, renameFolder,
   reorder, setPinned, updateNotebook,
 } from '../model/library';
-import type { Folder, LibraryIndex, Notebook, Page, PaperTemplate, Recording } from '../model/types';
+import type { BackgroundRef, Folder, LibraryIndex, Notebook, Page, PaperTemplate, Recording } from '../model/types';
 import type { FileStore, FileWrite } from './fileStore';
 
 const LIBRARY = 'library.json';
 const pagePath = (id: string) => `pages/${id}.inkp`;
 const assetPath = (name: string) => `assets/${name}`;
 const utf8 = new TextEncoder();
+
+const indexAssets = (n: Notebook): string[] => [...n.recordings.map((r) => r.file), ...(n.sidePdf ? [n.sidePdf] : [])];
+const backgroundAssets = (ref: BackgroundRef | null): string[] => [ref?.pdfFile, ref?.imageFile].filter((x): x is string => !!x);
+const sameBytes = (a: Uint8Array, b: Uint8Array | null): boolean => b !== null && a.length === b.length && a.every((x, i) => x === b[i]);
 
 export type PageEncoder = (page: Page) => Promise<Uint8Array>;
 
@@ -24,12 +28,17 @@ export class NotebookRepository {
   private listeners = new Set<() => void>();
   /** page saves still running, so a quick reopen never reads stale ink */
   private saves = new Map<string, Promise<void>>();
+  private indexBytes: Uint8Array | null = null;
 
   constructor(
     private readonly store: FileStore,
     private readonly encode: PageEncoder = async (p) => encodePage(p),
     private readonly clock: () => number = Date.now,
-  ) {}
+  ) {
+    store.onExternalWrite?.(() => {
+      this.queue = this.queue.then(() => this.loading && this.syncIndex().then((changed) => changed && this.emit())).catch(() => undefined);
+    });
+  }
 
   get library(): LibraryIndex {
     return this.lib;
@@ -55,15 +64,26 @@ export class NotebookRepository {
   private async readLibrary(): Promise<void> {
     const bytes = await this.store.read(LIBRARY);
     if (!bytes) return;
+    this.indexBytes = bytes;
     try {
       this.lib = parseLibrary(new TextDecoder().decode(bytes));
     } catch (error) {
       console.error('library.json is corrupt, rebuilding', error);
       const recovered = await this.recover();
-      await this.store.write([{ path: `${LIBRARY}.bak`, data: bytes }, this.indexWrite(recovered)]);
+      const index = this.indexWrite(recovered);
+      await this.store.write([{ path: `${LIBRARY}.bak`, data: bytes }, index]);
+      this.indexBytes = index.data;
       this.lib = recovered;
     }
     this.emit();
+  }
+
+  private async syncIndex(): Promise<boolean> {
+    const bytes = await this.store.read(LIBRARY);
+    if (!bytes || sameBytes(bytes, this.indexBytes)) return false;
+    this.lib = parseLibrary(new TextDecoder().decode(bytes));
+    this.indexBytes = bytes;
+    return true;
   }
 
   private async recover(): Promise<LibraryIndex> {
@@ -82,13 +102,22 @@ export class NotebookRepository {
   private commit(change: (lib: LibraryIndex) => { lib: LibraryIndex; files?: FileWrite[] }): Promise<void> {
     const run = this.queue.then(async () => {
       await this.load();
-      const { lib, files = [] } = change(this.lib);
-      await this.store.write([...files, this.indexWrite(lib)]);
-      this.lib = lib;
+      await this.exclusive(async () => {
+        await this.syncIndex();
+        const { lib, files = [] } = change(this.lib);
+        const index = this.indexWrite(lib);
+        await this.store.write([...files, index]);
+        this.lib = lib;
+        this.indexBytes = index.data;
+      });
       this.emit();
     });
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  private exclusive<T>(run: () => Promise<T>): Promise<T> {
+    return this.store.exclusive ? this.store.exclusive(run) : run();
   }
 
   private emit(): void {
@@ -128,14 +157,47 @@ export class NotebookRepository {
   }
 
   /** Deletes notebooks together with all their pages, in one transaction. */
-  deleteNotebooks(ids: readonly string[]): Promise<void> {
+  async deleteNotebooks(ids: readonly string[]): Promise<void> {
+    await this.load();
     const set = new Set(ids);
-    return this.commit((lib) => ({
+    const doomed = this.lib.notebooks.filter((n) => set.has(n.id));
+    const assets = new Set([...doomed.flatMap(indexAssets), ...(await this.pageAssets(doomed.flatMap((n) => n.pageIds)))]);
+    await this.commit((lib) => ({
       lib: removeNotebooks(lib, set),
       files: lib.notebooks
         .filter((n) => set.has(n.id))
         .flatMap((n) => n.pageIds.map((p) => ({ path: pagePath(p), data: null }))),
     }));
+    await this.dropUnused(assets);
+  }
+
+  private async pageAssets(pageIds: readonly string[]): Promise<string[]> {
+    const names = new Set<string>();
+    for (const id of pageIds) {
+      const bytes = await this.store.read(pagePath(id));
+      if (!bytes) continue;
+      try {
+        backgroundAssets(decodeBackground(bytes)).forEach((name) => names.add(name));
+      } catch (error) {
+        console.warn('Unreadable page is deleted without its assets', error);
+      }
+    }
+    return [...names];
+  }
+
+  private async dropUnused(candidates: ReadonlySet<string>, lookFirst: readonly string[] = []): Promise<void> {
+    try {
+      const unused = new Set(candidates);
+      this.lib.notebooks.flatMap(indexAssets).forEach((name) => unused.delete(name));
+      for (const id of new Set([...lookFirst, ...this.lib.notebooks.flatMap((n) => n.pageIds)])) {
+        if (unused.size === 0) return;
+        const bytes = await this.store.read(pagePath(id));
+        if (bytes) backgroundAssets(decodeBackground(bytes)).forEach((name) => unused.delete(name));
+      }
+      if (unused.size > 0) await this.store.write([...unused].map((name) => ({ path: assetPath(name), data: null })));
+    } catch (error) {
+      console.warn('Unused assets were kept', error);
+    }
   }
 
   setPinned(ids: readonly string[], pinned: boolean): Promise<void> {
@@ -165,8 +227,10 @@ export class NotebookRepository {
   }
 
   /** Removes one page from a notebook; a notebook always keeps at least one page. */
-  deletePage(notebookId: string, pageId: string): Promise<void> {
-    return this.commit((lib) => {
+  async deletePage(notebookId: string, pageId: string): Promise<void> {
+    await this.load();
+    const assets = new Set(await this.pageAssets([pageId]));
+    await this.commit((lib) => {
       const nb = lib.notebooks.find((n) => n.id === notebookId);
       if (!nb?.pageIds.includes(pageId)) return { lib };
       if (nb.pageIds.length <= 1) throw new Error('Нельзя удалить последнюю страницу');
@@ -175,6 +239,7 @@ export class NotebookRepository {
         files: [{ path: pagePath(pageId), data: null }],
       };
     });
+    await this.dropUnused(assets, this.notebook(notebookId)?.pageIds);
   }
 
   movePage(notebookId: string, from: number, to: number): Promise<void> {
@@ -193,6 +258,10 @@ export class NotebookRepository {
   savePage(notebookId: string, page: Page): Promise<void> {
     const save = this.writePage(notebookId, page);
     this.saves.set(page.id, save);
+    const done = () => {
+      if (this.saves.get(page.id) === save) this.saves.delete(page.id);
+    };
+    save.then(done, done);
     return save;
   }
 
@@ -251,12 +320,15 @@ export class NotebookRepository {
   }
 
   /** Stores the PDF shown beside a notebook. */
-  setSidePdf(notebookId: string, pdf: Uint8Array): Promise<void> {
+  async setSidePdf(notebookId: string, pdf: Uint8Array): Promise<void> {
+    await this.load();
     const file = `${newId()}.pdf`;
-    return this.commit((lib) => ({
+    const old = this.notebook(notebookId)?.sidePdf;
+    await this.commit((lib) => ({
       lib: updateNotebook(lib, notebookId, (n) => ({ ...n, sidePdf: file })),
       files: [{ path: assetPath(file), data: pdf }],
     }));
+    if (old) await this.dropUnused(new Set([old]));
   }
 
   /** Bytes of an audio asset (lecture recording). */
@@ -298,6 +370,7 @@ export class NotebookRepository {
   /** `unsaved` pages (still only in memory) replace what is on disk. */
   async exportBackup(unsaved: readonly Page[] = []): Promise<Uint8Array> {
     await this.load();
+    await Promise.allSettled([...this.saves.values()]);
     const files = new Map<string, Uint8Array>();
     for (const path of [...(await this.store.list('pages/')), ...(await this.store.list('assets/'))]) {
       const data = await this.store.read(path);

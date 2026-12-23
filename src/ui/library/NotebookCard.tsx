@@ -3,7 +3,7 @@ import { cssColor } from '../../model/color';
 import type { Notebook, Page } from '../../model/types';
 import { repository } from '../../state/services';
 import { Icon, ICONS } from '../components';
-import { PageThumb } from '../PageThumb';
+import { PageThumb, useNear } from '../PageThumb';
 
 /** Hold this long without moving to open the action wheel. */
 const HOLD_MS = 450;
@@ -28,12 +28,21 @@ export function NotebookCard({ notebook: n, selecting, selected, onOpen, onToggl
   /** the hold already opened the wheel, so the click that follows the lift is ignored */
   const held = useRef(false);
   const firstId = n.pageIds[0] ?? null;
+  const cover = useRef<HTMLButtonElement>(null);
+  const near = useNear(cover);
+  const loaded = useRef('');
 
   useEffect(() => {
+    const version = `${firstId} ${n.updatedAt}`;
+    if (!firstId || !near || loaded.current === version) return;
     let alive = true;
-    if (firstId) repository.loadPage(firstId).then((p) => alive && setPage(p), () => undefined);
+    repository.loadPage(firstId).then((p) => {
+      if (!alive) return;
+      loaded.current = version;
+      setPage(p);
+    }, () => undefined);
     return () => void (alive = false);
-  }, [firstId, n.updatedAt]);
+  }, [firstId, n.updatedAt, near]);
 
   const cancel = () => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -66,6 +75,7 @@ export function NotebookCard({ notebook: n, selecting, selected, onOpen, onToggl
   return (
     <li class={`shelf-item${selected ? ' selected' : ''}`}>
       <button
+        ref={cover}
         class="cover"
         style={{ background: cssColor(n.coverColor) }}
         onPointerDown={down}

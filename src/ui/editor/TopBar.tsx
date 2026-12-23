@@ -24,7 +24,7 @@ interface Action {
 }
 
 /** Width of the element, kept up to date. */
-function useWidth() {
+function useWidth(visible: boolean) {
   const ref = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(window.innerWidth);
   useEffect(() => {
@@ -40,7 +40,7 @@ function useWidth() {
     ro.observe(el);
     measure();
     return () => ro.disconnect();
-  }, []);
+  }, [visible]);
   return [ref, width] as const;
 }
 
@@ -49,7 +49,7 @@ export function TopBar({ session, engine, lecture, zoom, dark, close }: EditorCo
   const { fingerDraw, toolbarVisible } = useStore(prefs);
   useSubscribe(lecture);
   const { pdfFor } = useStore(docUi);
-  const [bar, width] = useWidth();
+  const [bar, width] = useWidth(toolbarVisible);
   const [menu, setMenu] = useState(false);
   const addPage = () => {
     session.addPage().then(
@@ -107,7 +107,11 @@ export function TopBar({ session, engine, lecture, zoom, dark, close }: EditorCo
       </div>
       <div class="glass group">
         {inline.map((a) => <IconButton key={a.key} icon={a.icon} title={a.title} selected={a.selected} disabled={a.disabled} onClick={a.onClick} />)}
-        <button class="zoom" title="Сбросить масштаб" onClick={() => engine?.resetView()}>{Math.round(zoom * 100)}%</button>
+        <button class="zoom" title="Сбросить масштаб" onClick={() => {
+          const page = engine?.currentPage() ?? 0;
+          engine?.resetView();
+          if (!session.notebook.infinite) engine?.scrollToPage(page);
+        }}>{Math.round(zoom * 100)}%</button>
         {lecture.recording && <span class="rec-time">● {formatDuration(lecture.elapsedMs)}</span>}
         {overflow.length > 0 && <IconButton icon={ICONS.more} title="Ещё" selected={menu} onClick={() => setMenu(!menu)} />}
       </div>

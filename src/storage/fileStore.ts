@@ -10,6 +10,8 @@ export interface FileStore {
   /** Applies all writes atomically: either everything is saved or nothing. */
   write(writes: readonly FileWrite[]): Promise<void>;
   list(prefix: string): Promise<string[]>;
+  exclusive?<T>(run: () => Promise<T>): Promise<T>;
+  onExternalWrite?(listener: () => void): void;
 }
 
 export class MemoryStore implements FileStore {

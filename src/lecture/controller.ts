@@ -11,11 +11,13 @@ const TICK_MS = 500;
 
 export class LectureController {
   readonly player = new LecturePlayer();
-  private readonly recorder = new LectureRecorder();
+  private readonly recorder = new LectureRecorder(() => void this.interrupted());
   private readonly listeners = new Set<() => void>();
   private marks: Record<string, number> = {};
   private ticker: ReturnType<typeof setInterval> | null = null;
   private busy = false;
+  private disposed = false;
+  private unsaved: readonly { recording: Recording; bytes: Uint8Array }[] = [];
   /** file name of the recording the player holds */
   private loadedFile: string | null = null;
   private loadToken = 0;
@@ -65,6 +67,14 @@ export class LectureController {
   dismissError(): void {
     this.error = null;
     this.emit();
+    void this.store();
+  }
+
+  private async interrupted(): Promise<void> {
+    if (this.busy) return;
+    await this.toggleRecording();
+    this.error ??= 'Запись прервана системой. Всё, что успело записаться, сохранено.';
+    this.emit();
   }
 
   setListening(on: boolean): void {
@@ -90,6 +100,7 @@ export class LectureController {
     this.error = null;
     try {
       await this.recorder.start();
+      if (this.disposed) return void (await this.recorder.stop());
       this.marks = {};
       this.ticker = setInterval(() => this.emit(), TICK_MS);
     } catch (error) {
@@ -100,24 +111,39 @@ export class LectureController {
 
   private async finish(): Promise<void> {
     this.stopTicker();
+    const startedAt = this.recorder.startedAtMs;
     const take = await this.recorder.stop();
     if (!take) return;
     const id = newId();
     const recording: Recording = {
       id,
       file: `${id}.${extensionFor(take.mime)}`,
-      startedAt: Date.now(),
+      startedAt,
       durationMs: take.durationMs,
       marks: this.marks,
     };
     this.marks = {};
+    const bytes = new Uint8Array(await take.blob.arrayBuffer());
+    this.unsaved = [...this.unsaved, { recording, bytes }];
+    await this.store();
+  }
+
+  private async store(): Promise<void> {
+    const takes = this.unsaved;
+    if (takes.length === 0) return;
+    this.unsaved = [];
     try {
-      await this.repo.addRecording(this.notebookId, recording, new Uint8Array(await take.blob.arrayBuffer()));
-      this.selectedId = id;
+      for (const take of takes) {
+        await this.repo.addRecording(this.notebookId, take.recording, take.bytes);
+        this.selectedId = take.recording.id;
+      }
     } catch (error) {
       console.error('Saving recording failed', error);
-      this.error = 'Не удалось сохранить запись. Проверьте свободное место.';
+      const saved = new Set(this.recordings.map((r) => r.id));
+      this.unsaved = [...takes.filter((t) => !saved.has(t.recording.id)), ...this.unsaved];
+      this.error = 'Запись лекции пока только в памяти. Освободите место и нажмите сюда, чтобы сохранить ещё раз.';
     }
+    this.emit();
   }
 
   private stopTicker(): void {
@@ -190,6 +216,7 @@ export class LectureController {
 
   /** Editor closed: a recording in progress is saved, the player is freed. */
   async dispose(): Promise<void> {
+    this.disposed = true;
     if (this.recorder.active) await this.finish();
     this.stopTicker();
     this.player.release();

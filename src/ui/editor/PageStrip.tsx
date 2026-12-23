@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { prefs } from '../../state/services';
 import { useMedia, useStore } from '../hooks';
 import { ICONS, IconButton } from '../components';
@@ -15,6 +15,14 @@ export function PageStrip({ session, engine }: EditorContext) {
   const [current, setCurrent] = useState(0);
   const narrow = useMedia('(max-width: 600px)');
   const { pageStripOpen } = useStore(prefs);
+  useEffect(() => {
+    if (!engine) return;
+    const follow = () => setCurrent(engine.currentPage());
+    follow();
+    return engine.onViewport(follow);
+  }, [engine]);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => list.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' }), [current, pageStripOpen]);
   const setOpen = (open: boolean) => prefs.set((p) => ({ ...p, pageStripOpen: open }));
   if (session.notebook.infinite) return null;
 
@@ -47,7 +55,7 @@ export function PageStrip({ session, engine }: EditorContext) {
 
   return (
     <aside class="glass page-strip" aria-label="Страницы">
-      <div class="strip-list">
+      <div class="strip-list" ref={list}>
         {pages.map((p, i) => (
           <button key={p.id} class={`strip-thumb${i === index ? ' selected' : ''}`} aria-label={`Страница ${i + 1}`} onClick={() => go(i)}>
             <PageThumb page={p} />

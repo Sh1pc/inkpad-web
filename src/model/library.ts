@@ -1,5 +1,5 @@
 /** Pure, immutable operations on the library index. */
-import { PAGE_HEIGHT, PAGE_WIDTH, type Folder, type LibraryIndex, type Notebook, type Page, type PaperTemplate } from './types';
+import { PAGE_HEIGHT, PAGE_WIDTH, type Folder, type LibraryIndex, type Notebook, type Page, type PaperTemplate, type Recording } from './types';
 
 export const emptyLibrary = (): LibraryIndex => ({ version: 1, notebooks: [], folders: [] });
 
@@ -36,6 +36,13 @@ export function normalizeNotebook(raw: Partial<Notebook> & Pick<Notebook, 'id' |
   };
 }
 
+const wholeMillis = (r: Recording): Recording => ({
+  ...r,
+  startedAt: Math.round(r.startedAt),
+  durationMs: Math.round(r.durationMs),
+  marks: Object.fromEntries(Object.entries(r.marks ?? {}).map(([id, ms]) => [id, Math.round(ms)])),
+});
+
 export function parseLibrary(json: string): LibraryIndex {
   const raw = JSON.parse(json) as Partial<LibraryIndex>;
   if (typeof raw !== 'object' || raw === null || !Array.isArray(raw.notebooks ?? [])) {
@@ -46,7 +53,8 @@ export function parseLibrary(json: string): LibraryIndex {
     version: raw.version ?? 1,
     notebooks: (raw.notebooks ?? []).map((n) => {
       if (typeof n?.id !== 'string' || !Array.isArray(n.pageIds)) throw new Error('Повреждён library.json');
-      return normalizeNotebook(n);
+      const nb = normalizeNotebook(n);
+      return { ...nb, recordings: nb.recordings.map(wholeMillis) };
     }),
     folders: (raw.folders ?? []).map((f) => ({ ...f, parentId: f.parentId ?? null })),
   };
