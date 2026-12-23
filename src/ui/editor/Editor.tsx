@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { CanvasEngine } from '../../engine/engine';
+import { CanvasEngine, type EnginePlace } from '../../engine/engine';
 import { DocumentSession } from '../../history/session';
 import { createBackgrounds } from '../../pdf/backgrounds';
 import { LectureController } from '../../lecture/controller';
@@ -9,6 +9,13 @@ import { radial } from '../../tools/radialStore';
 import { toolById } from '../../tools/registry';
 import { useSubscribe } from '../hooks';
 import { PANELS } from './panels';
+
+const screenDensity = () => window.devicePixelRatio || 1;
+
+function startPlace(session: DocumentSession): EnginePlace | null {
+  const place = session.notebook.lastPlace;
+  return place ? { ...place, scale: place.scale ? place.scale / screenDensity() : null } : null;
+}
 
 export function Editor({ id, dark, close }: { id: string; dark: boolean; close(): void }) {
   const [session, setSession] = useState<DocumentSession | null>(null);
@@ -43,7 +50,9 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
           session.commit(pageId, cmd);
           audio.onCommit(cmd);
         },
-        strokeTapped: (_pageId, strokeId) => audio.tapStroke(strokeId),
+        get strokeTapped() {
+          return audio.listening ? (_pageId: string, strokeId: string) => audio.tapStroke(strokeId) : undefined;
+        },
         tool: () => {
           const s = toolSettings.get();
           return { def: toolById(s.tool), style: styleOf(s) };
@@ -57,7 +66,7 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
           document.body.classList.toggle('writing', active);
           session.hold(active);
         },
-        viewportChanged: (v) => setZoom(v.scale),
+        viewportChanged: (v) => setZoom(Math.round(v.scale * 100) / 100),
         scratchOut: () => prefs.get().scratchOut,
         holdToShape: () => prefs.get().holdToShape,
         // read on every press, so the setting works without reopening the notebook
@@ -65,10 +74,21 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
           return prefs.get().radialMenu ? radial : undefined;
         },
       },
-      { desynchronized: prefs.get().desynchronized, backgrounds: createBackgrounds(repository) },
+      { desynchronized: prefs.get().desynchronized, backgrounds: createBackgrounds(repository), place: startPlace(session) },
     );
     const off = session.subscribe(() => created.refresh());
-    const save = () => void session.flush();
+    const remember = () => {
+      const at = created.place();
+      if (!at) return;
+      const round = (v: number) => Math.round(v * 100) / 100;
+      const scale = at.scale && Math.round(at.scale * screenDensity() * 1000) / 1000;
+      const place = { pageId: at.pageId, index: at.index, x: round(at.x), y: round(at.y), scale };
+      if (repository.notebook(session.notebookId)) repository.saveLastPlace(session.notebookId, place).catch((e: unknown) => console.warn('Place not saved', e));
+    };
+    const save = () => {
+      if (document.visibilityState === 'hidden') remember();
+      void session.flush();
+    };
     document.addEventListener('visibilitychange', save);
     window.addEventListener('pagehide', save);
     setEngine(created);
@@ -77,6 +97,7 @@ export function Editor({ id, dark, close }: { id: string; dark: boolean; close()
       off();
       document.removeEventListener('visibilitychange', save);
       window.removeEventListener('pagehide', save);
+      remember();
       created.dispose();
       void audio.dispose().then(() => session.flush());
       setEngine(null);

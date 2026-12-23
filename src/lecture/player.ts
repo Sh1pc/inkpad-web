@@ -40,10 +40,11 @@ export class LecturePlayer {
   }
 
   load(file: string, bytes: Uint8Array): void {
+    const speed = this.speed;
     this.revoke();
     this.url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeOfFile(file) }));
     this.audio.src = this.url;
-    this.audio.playbackRate = this.speed;
+    this.setSpeed(speed);
   }
 
   play(): void {
@@ -64,6 +65,7 @@ export class LecturePlayer {
   }
 
   setSpeed(speed: number): void {
+    this.audio.defaultPlaybackRate = speed;
     this.audio.playbackRate = speed;
   }
 

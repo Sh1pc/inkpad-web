@@ -48,3 +48,18 @@
 .editor:has(.pdf-pane.bottom) .page-strip { bottom: calc(var(--pdf-h) + 16px); }
 .editor:has(.pdf-pane.right) .strip-toggle { right: calc(var(--pdf-w) + 10px); }
 .editor:has(.pdf-pane.bottom) .strip-toggle { bottom: calc(var(--pdf-h) + 16px); }
+
+.pane-button.selected { background: var(--accent-bg); }
+.pane-select { max-width: 160px; min-height: 40px; border: 0; border-radius: 10px; background: var(--field); color: var(--text); font: inherit; font-size: 14px; padding: 0 8px; }
+.mark-hint { margin: 0; padding: 8px 12px; background: var(--accent-bg); color: var(--accent-text); font-size: 14px; text-align: center; }
+.pdf-scroll.linking .pdf-sheet { cursor: crosshair; }
+.pdf-marks { overflow: hidden; pointer-events: none; }
+.pdf-mark { position: absolute; top: 0; left: 0; }
+.pdf-mark, .sheet-mark { display: flex; border-radius: 10px; background: var(--accent); color: #fff; box-shadow: var(--shadow); }
+.pdf-mark button, .sheet-mark button { min-width: 36px; min-height: 32px; padding: 0 10px; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: auto; }
+.pdf-mark:not(.active), .sheet-mark:not(.active) { opacity: 0.85; }
+.sheet-mark { position: absolute; left: 0; transform: translateY(-50%); z-index: 1; border-radius: 0 10px 10px 0; }
+.sheet-spot { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); }
+.mark-target { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
+body.writing .pdf-mark button { pointer-events: none; }
+.doc-toast.recovered { z-index: 30; max-width: calc(100% - 24px); }

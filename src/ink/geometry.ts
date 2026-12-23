@@ -81,9 +81,11 @@ export function outline(stroke: Stroke): Vec[] {
   for (let i = 0; i <= last; i++) {
     const a = pts[Math.max(i - 1, 0)]!;
     const b = pts[Math.min(i + 1, last)]!;
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    const nx = -Math.sin(ang) * half[i]!;
-    const ny = Math.cos(ang) * half[i]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    const nx = len === 0 ? 0 : (-dy / len) * half[i]!;
+    const ny = len === 0 ? half[i]! : (dx / len) * half[i]!;
     const p = pts[i]!;
     left.push([p.x + nx, p.y + ny]);
     right.push([p.x - nx, p.y - ny]);

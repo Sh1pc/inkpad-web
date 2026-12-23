@@ -1,6 +1,4 @@
 /** What part of a notebook is exported, and at what size. Pure functions. */
-import { layoutPages, pageAt } from '../engine/layout';
-import type { Viewport } from '../engine/viewport';
 import { strokeBounds, type Rect } from '../ink/geometry';
 import { isInfinite } from '../model/library';
 import type { Page } from '../model/types';
@@ -49,9 +47,4 @@ export function pdfSize(r: Rect): { width: number; height: number } {
 export function scopeIndices(scope: ExportScope, text: string, pageCount: number, current: number): number[] {
   if (scope === 'page') return [current];
   return parsePageRange(scope === 'all' ? 'all' : text, pageCount);
-}
-
-/** Index of the page in the middle of a screen `viewHeight` CSS pixels tall. */
-export function currentPage(pages: readonly Page[], v: Viewport, viewHeight: number): number {
-  return pageAt(layoutPages(pages), (viewHeight / 2 - v.offsetY) / v.scale);
 }

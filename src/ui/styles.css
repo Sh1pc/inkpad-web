@@ -75,7 +75,7 @@ button:disabled { opacity: 0.3; cursor: default; }
 .empty { color: var(--text-2); text-align: center; margin-top: 20vh; }
 .shelf { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 20px; }
 .cover { width: 100%; aspect-ratio: 3 / 4; border-radius: 6px 14px 14px 6px; box-shadow: var(--shadow), inset 10px 0 0 rgba(0, 0, 0, 0.16); position: relative; }
-.cover .count { position: absolute; right: 12px; bottom: 10px; color: #fff; opacity: 0.85; font-size: 13px; }
+.cover .count { position: absolute; right: 14px; bottom: 14px; min-width: 22px; padding: 2px 7px; border-radius: 11px; color: #fff; background: rgba(0, 0, 0, 0.5); font-size: 12px; text-align: center; }
 .caption { display: flex; align-items: center; margin-top: 6px; }
 .caption > div { flex: 1; min-width: 0; }
 .caption strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -179,7 +179,7 @@ body.writing .selection-frame, body.writing .selection-menu { visibility: hidden
 .minimap { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 14px); width: 150px; padding: 6px 7px 7px; }
 .minimap small { display: block; font-size: 9px; color: var(--text-2); margin-bottom: 3px; }
 .minimap canvas { display: block; touch-action: none; }
-.minimap.tl, .minimap.tr { top: 76px; bottom: auto; }
+.minimap.tl, .minimap.tr { top: calc(var(--bar-h, 52px) + env(safe-area-inset-top) + 24px); bottom: auto; }
 .minimap.tl, .minimap.bl { left: max(14px, env(safe-area-inset-left)); right: auto; }
 body.writing .minimap { pointer-events: none; }
 
@@ -285,6 +285,9 @@ body.writing .lecture-panel { pointer-events: none; }
 
 /* narrow screens: the wrapped top bar can be several rows tall, so the panel starts below it */
 @media (max-width: 700px) {
+  .library header { flex-wrap: wrap; }
+  .library h1 { flex: 1 0 100%; }
+  .button { white-space: nowrap; }
   .brush-panel { top: calc(var(--bar-h, 64px) + env(safe-area-inset-top) + 20px); transform: none; max-height: calc(100% - var(--bar-h, 64px) - 40px); }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPdf } from '../src/export/pdfWriter';
 import { datedFileName, parsePageRange, safeFileName } from '../src/export/range';
-import { currentPage, exportRegion, pdfSize, rasterScale, scopeIndices } from '../src/export/region';
+import { exportRegion, pdfSize, rasterScale, scopeIndices } from '../src/export/region';
 import { emptyPage } from '../src/model/library';
 import type { Page, Stroke } from '../src/model/types';
 
@@ -85,13 +85,6 @@ describe('export area', () => {
     const size = pdfSize({ left: 0, top: 0, right: 100000, bottom: 1000 });
     expect(size.width).toBeCloseTo(14400);
     expect(size.height).toBeCloseTo(144);
-  });
-
-  it('finds the page in the middle of the screen', () => {
-    const pages = [emptyPage('a', 'BLANK'), emptyPage('b', 'BLANK'), emptyPage('c', 'BLANK')];
-    expect(currentPage(pages, { scale: 1, offsetX: 0, offsetY: 0 }, 1000)).toBe(0);
-    expect(currentPage(pages, { scale: 0.5, offsetX: 0, offsetY: -900 }, 1000)).toBe(1);
-    expect(currentPage(pages, { scale: 1, offsetX: 0, offsetY: -99999 }, 1000)).toBe(2);
   });
 });
 

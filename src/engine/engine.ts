@@ -6,12 +6,20 @@ import type { PageImages } from '../pdf/pageImages';
 import type { ToolDefinition, ToolEnv, ToolSession, ToolStyle } from '../tools/types';
 import { Gestures, isPalmTouch, MAX_FINGERTIP } from './gestures';
 import { createLayers, type Layers } from './layers';
-import { pageAt } from './layout';
+import { mostVisiblePage, pageAt } from './layout';
 import { LongPress } from './longPress';
 import { LiveInk } from './liveInk';
 import { toInkPoint, type PointerFrame } from './pointer';
 import { Scene } from './scene';
 import { clampToContent, fitWidth, pan, toDoc, zoomAround, type Viewport } from './viewport';
+
+export interface EnginePlace {
+  readonly pageId: string;
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number | null;
+}
 
 /** What the engine needs from the application. */
 export interface EngineHost {
@@ -45,6 +53,9 @@ interface Writing {
 
 /** A second finger this soon after the first turns a finger stroke into a gesture. */
 const GESTURE_GRACE_MS = 250;
+const PAN_BUDGET_MS = 8;
+const SETTLE_BUDGET_MS = 10;
+const PREFETCH_DELAY_MS = 120;
 const MARGIN = 16;
 const TOP_MARGIN = 76;
 const isFingertip = (e: PointerEvent) => Math.max(e.width, e.height) < MAX_FINGERTIP;
@@ -67,8 +78,10 @@ export class CanvasEngine {
   private width = 0;
   private height = 0;
   private dpr = 1;
+  private screenDpr = 0;
   private frame = 0;
   private settle: ReturnType<typeof setTimeout> | null = null;
+  private prefetchTimer: ReturnType<typeof setTimeout> | null = null;
   private fitted = false;
   private readonly press = new LongPress();
   /** pointer that drives the open radial menu */
@@ -78,7 +91,7 @@ export class CanvasEngine {
   constructor(
     private readonly container: HTMLElement,
     private readonly host: EngineHost,
-    private readonly options: { desynchronized?: boolean; backgrounds?: PageImages } = {},
+    private readonly options: { desynchronized?: boolean; backgrounds?: PageImages; place?: EnginePlace | null } = {},
   ) {
     this.scene.backgrounds = options.backgrounds ?? null;
     options.backgrounds?.subscribe((ref) => {
@@ -118,10 +131,19 @@ export class CanvasEngine {
 
   /** The page in the middle of the screen and that point in page coordinates. */
   screenCenter(): { pageId: string; x: number; y: number } | null {
-    const [x, docY] = toDoc(this.view, this.width / 2, this.height / 2);
+    return this.pagePoint(this.width / 2, this.height / 2);
+  }
+
+  pagePoint(screenX: number, screenY: number): { pageId: string; x: number; y: number } | null {
+    const [x, docY] = toDoc(this.view, screenX, screenY);
     const index = pageAt(this.scene.layout, docY);
     const page = this.host.pages()[index];
     return page ? { pageId: page.id, x, y: docY - this.scene.layout.tops[index]! } : null;
+  }
+
+  currentPage(): number {
+    const { scale, offsetY } = this.view;
+    return mostVisiblePage(this.scene.layout, -offsetY / scale, (this.height - offsetY) / scale);
   }
 
   /** Moves the view so that the document point (x, y) is in the middle. */
@@ -129,6 +151,32 @@ export class CanvasEngine {
     const { scale } = this.view;
     this.setViewport({ scale, offsetX: this.width / 2 - x * scale, offsetY: this.height / 2 - y * scale });
     this.requestRender();
+  }
+
+  showPoint(pageId: string, x: number, y: number): void {
+    const l = this.scene.layout;
+    const top = l.tops[this.host.pages().findIndex((p) => p.id === pageId)];
+    if (top === undefined) return;
+    this.centerOn(l.infinite ? x : (this.width / 2 - this.view.offsetX) / this.view.scale, y + top);
+  }
+
+  place(): EnginePlace | null {
+    const at = this.fitted ? this.screenCenter() : null;
+    if (!at) return null;
+    const l = this.scene.layout;
+    const fits = !l.infinite && Math.abs(this.view.scale - fitWidth(this.width, l.width, MARGIN).scale) < 0.01;
+    return { ...at, index: this.host.pages().findIndex((p) => p.id === at.pageId), scale: fits ? null : this.view.scale };
+  }
+
+  private restore(place: EnginePlace): void {
+    const pages = this.host.pages();
+    const known = pages.findIndex((p) => p.id === place.pageId);
+    const top = this.scene.layout.tops[known < 0 ? Math.min(place.index, pages.length - 1) : known];
+    if (top === undefined || ![place.x, place.y].every(Number.isFinite)) return;
+    if (place.scale) this.view = zoomAround(this.view, 0, 0, place.scale / this.view.scale);
+    const { scale } = this.view;
+    const x = place.scale ? this.width / 2 - place.x * scale : this.view.offsetX;
+    this.setViewport({ scale, offsetX: x, offsetY: this.height / 2 - (place.y + top) * scale });
   }
 
   /** Call after the document changed. */
@@ -150,11 +198,11 @@ export class CanvasEngine {
     this.viewChanged();
   }
 
-  /** Fit the page width (paged) or return to the origin at 100% of an A4-wide view (infinite). */
+  /** Fit the page width (paged) or 100% of an A4-wide view around the middle of the screen (infinite). */
   resetView(): void {
     const l = this.scene.layout;
     this.view = l.infinite
-      ? { scale: Math.max(0.3, Math.min(1, this.width / 1240)), offsetX: this.view.offsetX, offsetY: this.view.offsetY }
+      ? zoomAround(this.view, this.width / 2, this.height / 2, Math.max(0.3, Math.min(1, this.width / 1240)) / this.view.scale)
       : fitWidth(this.width, l.width, MARGIN, TOP_MARGIN);
     this.viewChanged();
     this.render();
@@ -175,6 +223,7 @@ export class CanvasEngine {
     this.observer.disconnect();
     cancelAnimationFrame(this.frame);
     if (this.settle) clearTimeout(this.settle);
+    if (this.prefetchTimer) clearTimeout(this.prefetchTimer);
     this.scene.dispose();
     this.options.backgrounds?.dispose();
     this.layers.dispose();
@@ -183,16 +232,20 @@ export class CanvasEngine {
   private resize(): void {
     const { clientWidth: w, clientHeight: h } = this.container;
     if (!w || !h) return;
+    if (this.fitted && w === this.width && h === this.height && window.devicePixelRatio === this.screenDpr) return;
+    this.screenDpr = window.devicePixelRatio;
     this.endWriting();
     this.width = w;
     this.height = h;
     this.dpr = this.layers.resize(w, h);
+    this.scene.touch();
     if (!this.fitted) {
       this.fitted = true;
       if (this.scene.layout.infinite) {
         this.view = { scale: Math.max(0.3, Math.min(1, w / 1240)), offsetX: 0, offsetY: 0 };
         this.viewChanged();
       } else this.resetView();
+      if (this.options.place) this.restore(this.options.place);
     } else this.viewChanged();
     this.render();
   }
@@ -202,23 +255,50 @@ export class CanvasEngine {
     this.viewListeners.forEach((l) => l());
   }
 
-  private render(): void {
+  private render(budgetMs = Infinity): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
-    if (!this.width) return;
+    if (!this.width || (!this.scene.stale && this.view === this.drawn)) return;
+    const complete = this.scene.render(this.layers.base, this.view, this.dpr, budgetMs);
     this.layers.base.canvas.style.transform = '';
-    this.scene.render(this.layers.base, this.view, this.dpr);
     this.drawn = this.view;
+    if (complete) this.schedulePrefetch();
+    else this.requestRender();
   }
 
   private requestRender(): void {
-    this.frame ||= requestAnimationFrame(() => this.render());
+    this.frame ||= requestAnimationFrame(() => this.render(PAN_BUDGET_MS));
+  }
+
+  private sharpen(): void {
+    if (!this.width) return;
+    if (this.view.scale === this.drawn.scale) {
+      if (this.view !== this.drawn || this.scene.stale) this.requestRender();
+      return;
+    }
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    const { width, height } = this.layers.base.canvas;
+    if (this.scene.prepare(this.view, this.dpr, width, height, SETTLE_BUDGET_MS)) return this.render();
+    this.frame = requestAnimationFrame(() => this.sharpen());
+  }
+
+  private schedulePrefetch(): void {
+    if (this.prefetchTimer) clearTimeout(this.prefetchTimer);
+    this.prefetchTimer = setTimeout(() => {
+      this.prefetchTimer = null;
+      if (this.writingNow || this.gestures.active || this.frame || this.view !== this.drawn) return;
+      const { width, height } = this.layers.base.canvas;
+      if (!this.scene.prefetch(this.view, this.dpr, width, height, PAN_BUDGET_MS)) this.schedulePrefetch();
+    }, PREFETCH_DELAY_MS);
   }
 
   /** While zooming, move the already rendered picture with CSS; redraw sharp when the gesture ends. */
   private moveView(v: Viewport): void {
     this.setViewport(v);
     if (this.view.scale === this.drawn.scale) return this.requestRender();
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
     const s = this.view.scale / this.drawn.scale;
     const x = this.view.offsetX - this.drawn.offsetX * s;
     const y = this.view.offsetY - this.drawn.offsetY * s;
@@ -254,9 +334,12 @@ export class CanvasEngine {
     return Math.abs(now - this.lastPenAt);
   }
 
+  private isPalm(e: PointerEvent): boolean {
+    return e.pointerType === 'touch' && isPalmTouch(Math.max(e.width, e.height), this.penIdleMs(e.timeStamp));
+  }
+
   private down(e: PointerEvent): void {
     e.preventDefault();
-    if (e.button === 0 && this.tapStroke(e)) return;
     const rect = this.layers.root.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -264,12 +347,14 @@ export class CanvasEngine {
       if (e.pointerType !== 'pen') return;
       this.closeMenu('cancel', 0, 0); // a resting hand opened it; the pen wins
     }
-    const palm = e.pointerType === 'touch' && this.writingNow?.finger === false;
+    const now = this.writingNow;
+    if (!now && !this.gestures.active && e.button === 0 && !this.isPalm(e) && this.tapStroke(e)) return;
+    const palm = e.pointerType === 'touch' && now?.finger === false;
     if (!palm) this.press.cancel();
     if (e.pointerType === 'touch') {
       const w = this.writingNow;
       // a palm landing between strokes (or right after the pen) must not move the canvas
-      if (!w && !this.gestures.active && isPalmTouch(Math.max(e.width, e.height), this.penIdleMs(e.timeStamp))) return;
+      if (!w && !this.gestures.active && this.isPalm(e)) return;
       if (w && !w.finger) return; // palm while the pen is writing
       if (w && e.timeStamp - w.startedAt > GESTURE_GRACE_MS) return;
       if (w) {
@@ -363,8 +448,8 @@ export class CanvasEngine {
     const v = frame.viewport;
     const transform = {
       scale: v.scale * this.dpr,
-      x: v.offsetX * this.dpr,
-      y: (v.offsetY + frame.pageTop * v.scale) * this.dpr,
+      x: Math.round(v.offsetX * this.dpr),
+      y: Math.round(v.offsetY * this.dpr) + frame.pageTop * v.scale * this.dpr,
       width: page.width,
       height: page.height,
     };
@@ -400,7 +485,7 @@ export class CanvasEngine {
   }
 
   private move(e: PointerEvent): void {
-    if (e.pointerId === this.menuPointer || e.pointerId === this.pressPointer) {
+    if (e.pointerId === this.menuPointer || (e.pointerId === this.pressPointer && this.press.waiting)) {
       const rect = this.layers.root.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -432,7 +517,7 @@ export class CanvasEngine {
     if (this.writingNow?.pointerId === e.pointerId) return this.endWriting();
     if (e.pointerType !== 'touch') return;
     const action = this.gestures.up(e.pointerId, e.timeStamp);
-    if (!this.gestures.active && this.view !== this.drawn) this.render();
+    if (!this.gestures.active && this.view !== this.drawn) this.sharpen();
     if (e.type === 'pointercancel') return;
     if (action === 'undo') this.host.undo();
     if (action === 'redo') this.host.redo();
@@ -470,7 +555,7 @@ export class CanvasEngine {
     if (this.settle) clearTimeout(this.settle);
     this.settle = setTimeout(() => {
       this.settle = null;
-      this.render();
+      this.sharpen();
     }, 150);
   }
 }

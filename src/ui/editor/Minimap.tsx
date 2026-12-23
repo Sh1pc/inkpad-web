@@ -26,9 +26,10 @@ export function Minimap({ session, engine, dark }: EditorContext) {
   const canvas = useRef<HTMLCanvasElement>(null);
   /** layout frozen while dragging, so the map doesn't slide under the finger */
   const drag = useRef<MinimapLayout | null>(null);
-  useViewport(engine);
+  useViewport(session.notebook.infinite ? engine : null);
   const page = session.pages[0];
-  const { minimapCorner } = useStore(prefs);
+  const { minimapCorner, minimap } = useStore(prefs);
+  const shown = minimap && session.notebook.infinite;
 
   const current = (): MinimapLayout | null => {
     if (!engine || !page) return null;
@@ -44,9 +45,10 @@ export function Minimap({ session, engine, dark }: EditorContext) {
     const ctx = el?.getContext('2d');
     if (!el || !ctx || !m || !page || !engine) return;
     const dpr = window.devicePixelRatio || 1;
-    el.width = WIDTH * dpr;
-    el.height = HEIGHT * dpr;
+    const [w, h] = [Math.floor(WIDTH * dpr), Math.floor(HEIGHT * dpr)];
+    if (el.width !== w || el.height !== h) [el.width, el.height] = [w, h];
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
     const draw = (r: Rect) => ctx.rect(r.left, r.top, r.right - r.left, r.bottom - r.top);
     if (inkBounds(page)) {
       ctx.fillStyle = dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.19)';
@@ -66,7 +68,7 @@ export function Minimap({ session, engine, dark }: EditorContext) {
     ctx.stroke();
   });
 
-  if (!session.notebook.infinite) return null;
+  if (!shown) return null;
 
   const jump = (e: PointerEvent) => {
     const m = drag.current;

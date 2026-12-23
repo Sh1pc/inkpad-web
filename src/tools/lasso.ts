@@ -38,6 +38,7 @@ function beginLoop(env: ToolEnv, first: InkPoint): ToolSession {
 
 function beginDrag(mode: DragMode, env: ToolEnv, first: InkPoint, picked: readonly Stroke[], bounds: Rect): ToolSession {
   const from: Vec = [first.x, first.y];
+  const taken = new Set(picked);
   let t: Transform | null = null;
   const finish = () => {
     env.overlay(null);
@@ -49,7 +50,7 @@ function beginDrag(mode: DragMode, env: ToolEnv, first: InkPoint, picked: readon
       const at = points[points.length - 1];
       if (!at) return;
       // The rest of the page is redrawn once; the dragged strokes then live on the top layer.
-      if (!t) env.preview({ ...env.page, strokes: env.page.strokes.filter((s) => !picked.includes(s)) });
+      if (!t) env.preview({ ...env.page, strokes: env.page.strokes.filter((s) => !taken.has(s)) });
       const now = dragTransform(mode, bounds, from, [at.x, at.y]);
       t = now;
       env.overlay((ctx) => {

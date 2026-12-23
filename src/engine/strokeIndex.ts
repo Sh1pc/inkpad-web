@@ -5,9 +5,11 @@ import type { Stroke } from '../model/types';
 const CELL = 256;
 /** Strokes covering more cells than this are checked on every query instead. */
 const MAX_CELLS = 64;
+const STRIDE = 2 ** 26;
+const cellKey = (x: number, y: number): number => x * STRIDE + y;
 
 export class StrokeIndex {
-  private cells = new Map<string, number[]>();
+  private cells = new Map<number, number[]>();
   private large: number[] = [];
   private strokes: Stroke[] = [];
 
@@ -27,7 +29,7 @@ export class StrokeIndex {
     }
     for (let x = x0; x <= x1; x++)
       for (let y = y0; y <= y1; y++) {
-        const key = `${x},${y}`;
+        const key = cellKey(x, y);
         const cell = this.cells.get(key);
         if (cell) cell.push(n);
         else this.cells.set(key, [n]);
@@ -42,7 +44,7 @@ export class StrokeIndex {
       return this.strokes.filter((s) => intersects(strokeBounds(s), r));
     }
     const found = new Set<number>(this.large);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) this.cells.get(`${x},${y}`)?.forEach((n) => found.add(n));
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) this.cells.get(cellKey(x, y))?.forEach((n) => found.add(n));
     return [...found]
       .sort((a, b) => a - b)
       .map((n) => this.strokes[n]!)

@@ -1,9 +1,11 @@
 /** Immutable undo/redo history for one notebook session. */
+import type { Stroke } from '../model/types';
 import type { EditCommand } from './commands';
 
 export interface HistoryEntry {
   readonly pageId: string;
   readonly cmd: EditCommand;
+  readonly before?: readonly Stroke[];
 }
 
 export interface UndoStack {
@@ -15,6 +17,11 @@ export const UNDO_LIMIT = 200;
 export const emptyStack: UndoStack = { done: [], undone: [] };
 
 export const push = (s: UndoStack, e: HistoryEntry): UndoStack => ({ done: [...s.done, e].slice(-UNDO_LIMIT), undone: [] });
+
+export const forgetPage = (s: UndoStack, pageId: string): UndoStack => ({
+  done: s.done.filter((e) => e.pageId !== pageId),
+  undone: s.undone.filter((e) => e.pageId !== pageId),
+});
 
 /** Returns the new stack and the entry to revert (apply `invert(entry.cmd)`). */
 export function undo(s: UndoStack): [UndoStack, HistoryEntry | null] {

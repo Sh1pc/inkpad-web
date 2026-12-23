@@ -3,7 +3,7 @@ import type { Notebook, Page } from '../model/types';
 import type { NotebookRepository } from '../storage/repository';
 import { applyCommand, invert, type EditCommand } from './commands';
 import { failing } from './failing';
-import { emptyStack, push, redo, undo, type UndoStack } from './undoStack';
+import { emptyStack, forgetPage, push, redo, undo, type UndoStack } from './undoStack';
 
 const SAVE_DELAY = 800;
 /** After a failed save (no space, storage busy) try again this often, so the ink is not left only in memory. */
@@ -23,6 +23,7 @@ export class DocumentSession {
     readonly repo: NotebookRepository,
     readonly notebookId: string,
     private pageList: readonly Page[],
+    private known: Notebook,
   ) {}
 
   static async open(repo: NotebookRepository, notebookId: string): Promise<DocumentSession> {
@@ -36,11 +37,12 @@ export class DocumentSession {
     const nb = repo.notebook(notebookId);
     if (!nb) throw new Error('Тетрадь не найдена');
     const pages = await Promise.all(nb.pageIds.map((id) => repo.loadPage(id)));
-    return new DocumentSession(repo, notebookId, pages);
+    return new DocumentSession(repo, notebookId, pages, nb);
   }
 
   get notebook(): Notebook {
-    return this.repo.notebook(this.notebookId)!;
+    this.known = this.repo.notebook(this.notebookId) ?? this.known;
+    return this.known;
   }
   get pages(): readonly Page[] {
     return this.pageList;
@@ -59,20 +61,21 @@ export class DocumentSession {
 
   /** The only way to change strokes: records history and schedules a save. */
   commit(pageId: string, cmd: EditCommand): void {
-    this.stack = push(this.stack, { pageId, cmd });
-    this.applyTo(pageId, cmd);
+    const before = cmd.type === 'add' ? undefined : this.pageList.find((p) => p.id === pageId)?.strokes;
+    this.stack = push(this.stack, { pageId, cmd, before });
+    this.applyTo(pageId, (p) => applyCommand(p, cmd));
   }
 
   undo(): void {
     const [stack, e] = undo(this.stack);
     this.stack = stack;
-    if (e) this.applyTo(e.pageId, invert(e.cmd));
+    if (e) this.applyTo(e.pageId, (p) => (e.before ? { ...p, strokes: e.before } : applyCommand(p, invert(e.cmd))));
   }
 
   redo(): void {
     const [stack, e] = redo(this.stack);
     this.stack = stack;
-    if (e) this.applyTo(e.pageId, e.cmd);
+    if (e) this.applyTo(e.pageId, (p) => applyCommand(p, e.cmd));
   }
 
   async addPage(): Promise<void> {
@@ -84,6 +87,7 @@ export class DocumentSession {
   async deletePage(pageId: string): Promise<void> {
     await this.repo.deletePage(this.notebookId, pageId);
     this.dirty.delete(pageId);
+    this.stack = forgetPage(this.stack, pageId);
     this.syncPages();
   }
 
@@ -142,8 +146,8 @@ export class DocumentSession {
     this.emit();
   }
 
-  private applyTo(pageId: string, cmd: EditCommand): void {
-    this.pageList = this.pageList.map((p) => (p.id === pageId ? applyCommand(p, cmd) : p));
+  private applyTo(pageId: string, change: (page: Page) => Page): void {
+    this.pageList = this.pageList.map((p) => (p.id === pageId ? change(p) : p));
     this.dirty.add(pageId);
     if (!this.held) this.schedule();
     this.emit();

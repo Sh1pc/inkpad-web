@@ -32,7 +32,8 @@ export interface Take {
   readonly durationMs: number;
 }
 
-const now = () => performance.timeOrigin + performance.now();
+const CHUNK_MS = 5000;
+const now = () => Math.round(performance.timeOrigin + performance.now());
 
 export class LectureRecorder {
   private recorder: MediaRecorder | null = null;
@@ -41,6 +42,16 @@ export class LectureRecorder {
   private mime = '';
   /** Same clock as stroke timestamps (performance.timeOrigin + event time). */
   private startedAt = 0;
+  private endedAt: number | null = null;
+
+  constructor(
+    private readonly onInterrupted: () => void = () => {},
+    private readonly onChunk: (chunk: Blob) => void = () => {},
+  ) {}
+
+  get mimeType(): string {
+    return this.mime;
+  }
 
   /** Time of the first sample, on the stroke clock; valid while active. */
   get startedAtMs(): number {
@@ -52,7 +63,7 @@ export class LectureRecorder {
   }
 
   get elapsedMs(): number {
-    return this.active ? now() - this.startedAt : 0;
+    return this.active ? (this.endedAt ?? now()) - this.startedAt : 0;
   }
 
   async start(): Promise<void> {
@@ -63,13 +74,21 @@ export class LectureRecorder {
       const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       const chunks: Blob[] = [];
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
+        if (e.data.size === 0) return;
+        chunks.push(e.data);
+        this.onChunk(e.data);
       };
-      recorder.start();
+      recorder.onstop = () => {
+        if (this.recorder !== recorder) return;
+        this.endedAt = now();
+        this.onInterrupted();
+      };
+      recorder.start(CHUNK_MS);
       this.chunks = chunks;
       this.mime = recorder.mimeType || mime || 'audio/mp4';
       this.recorder = recorder;
       this.startedAt = now();
+      this.endedAt = null;
       this.stream = stream;
     } catch (error) {
       stream.getTracks().forEach((t) => t.stop());
