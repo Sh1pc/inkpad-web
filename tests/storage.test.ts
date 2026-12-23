@@ -25,7 +25,7 @@ describe('repository', () => {
     expect((await repo.loadPage(inf.pageIds[0]!)).width).toBe(0);
 
     const other = new NotebookRepository(new MemoryStore());
-    expect(await other.importBackup(await repo.exportBackup())).toBe(2);
+    expect((await other.importBackup(await repo.exportBackup())).notebooks).toBe(2);
     expect(other.library.notebooks.map((n) => n.title)).toEqual(['Алгебра', 'Доска']);
 
     await repo.deleteNotebook(nb.id);

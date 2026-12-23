@@ -53,7 +53,7 @@ export function LecturePanel({ lecture }: EditorContext) {
             {lecture.recordings.map((r) => (
               <li key={r.id} class={r.id === rec.id ? 'selected' : ''}>
                 <button class="lecture-pick" onClick={() => void lecture.select(r.id)}>
-                  <span>{formatDate(r.startedAt)}</span>
+                  <span>{formatDate(r.startedAt)}{r.recovered && ' · восстановлена'}</span>
                   <span>{formatDuration(r.durationMs)}</span>
                 </button>
                 <IconButton icon={ICONS.trash} title="Удалить запись" onClick={() => confirmDelete(r.id, (id) => lecture.deleteRecording(id))} />

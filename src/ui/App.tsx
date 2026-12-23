@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Editor } from './editor/Editor';
 import { Library } from './library/Library';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { RecoveredNotice } from './RecoveredNotice';
 import { SaveBanner } from './SaveBanner';
 import { useDarkTheme } from './theme';
 
@@ -19,6 +20,7 @@ export function App() {
     <>
       <Screen />
       <SaveBanner />
+      <RecoveredNotice />
     </>
   );
 }

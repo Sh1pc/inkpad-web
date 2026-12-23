@@ -54,6 +54,7 @@ export interface Recording {
   readonly durationMs: number;
   /** stroke id → ms into the recording */
   readonly marks: Readonly<Record<string, number>>;
+  readonly recovered?: boolean;
 }
 
 export interface PdfLink {
@@ -63,6 +64,23 @@ export interface PdfLink {
   readonly y: number;
   readonly pdfPage: number;
   readonly pdfY: number;
+  readonly file?: string | null;
+  readonly card?: unknown;
+}
+
+export interface SidePdf {
+  readonly file: string;
+  readonly name?: string;
+  readonly page?: number;
+  readonly offset?: number;
+}
+
+export interface LastPlace {
+  readonly pageId: string;
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scale?: number | null;
 }
 
 export interface Notebook {
@@ -81,6 +99,8 @@ export interface Notebook {
   readonly pdfLinks: readonly PdfLink[];
   readonly pinned: boolean;
   readonly lockedZoom: number | null;
+  readonly lastPlace?: LastPlace | null;
+  readonly sidePdfs?: readonly SidePdf[];
 }
 
 export interface Folder {

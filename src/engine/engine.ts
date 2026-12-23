@@ -13,6 +13,14 @@ import { toInkPoint, type PointerFrame } from './pointer';
 import { Scene } from './scene';
 import { clampToContent, fitWidth, pan, toDoc, zoomAround, type Viewport } from './viewport';
 
+export interface EnginePlace {
+  readonly pageId: string;
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number | null;
+}
+
 /** What the engine needs from the application. */
 export interface EngineHost {
   pages(): readonly Page[];
@@ -83,7 +91,7 @@ export class CanvasEngine {
   constructor(
     private readonly container: HTMLElement,
     private readonly host: EngineHost,
-    private readonly options: { desynchronized?: boolean; backgrounds?: PageImages } = {},
+    private readonly options: { desynchronized?: boolean; backgrounds?: PageImages; place?: EnginePlace | null } = {},
   ) {
     this.scene.backgrounds = options.backgrounds ?? null;
     options.backgrounds?.subscribe((ref) => {
@@ -123,7 +131,11 @@ export class CanvasEngine {
 
   /** The page in the middle of the screen and that point in page coordinates. */
   screenCenter(): { pageId: string; x: number; y: number } | null {
-    const [x, docY] = toDoc(this.view, this.width / 2, this.height / 2);
+    return this.pagePoint(this.width / 2, this.height / 2);
+  }
+
+  pagePoint(screenX: number, screenY: number): { pageId: string; x: number; y: number } | null {
+    const [x, docY] = toDoc(this.view, screenX, screenY);
     const index = pageAt(this.scene.layout, docY);
     const page = this.host.pages()[index];
     return page ? { pageId: page.id, x, y: docY - this.scene.layout.tops[index]! } : null;
@@ -139,6 +151,32 @@ export class CanvasEngine {
     const { scale } = this.view;
     this.setViewport({ scale, offsetX: this.width / 2 - x * scale, offsetY: this.height / 2 - y * scale });
     this.requestRender();
+  }
+
+  showPoint(pageId: string, x: number, y: number): void {
+    const l = this.scene.layout;
+    const top = l.tops[this.host.pages().findIndex((p) => p.id === pageId)];
+    if (top === undefined) return;
+    this.centerOn(l.infinite ? x : (this.width / 2 - this.view.offsetX) / this.view.scale, y + top);
+  }
+
+  place(): EnginePlace | null {
+    const at = this.fitted ? this.screenCenter() : null;
+    if (!at) return null;
+    const l = this.scene.layout;
+    const fits = !l.infinite && Math.abs(this.view.scale - fitWidth(this.width, l.width, MARGIN).scale) < 0.01;
+    return { ...at, index: this.host.pages().findIndex((p) => p.id === at.pageId), scale: fits ? null : this.view.scale };
+  }
+
+  private restore(place: EnginePlace): void {
+    const pages = this.host.pages();
+    const known = pages.findIndex((p) => p.id === place.pageId);
+    const top = this.scene.layout.tops[known < 0 ? Math.min(place.index, pages.length - 1) : known];
+    if (top === undefined || ![place.x, place.y].every(Number.isFinite)) return;
+    if (place.scale) this.view = zoomAround(this.view, 0, 0, place.scale / this.view.scale);
+    const { scale } = this.view;
+    const x = place.scale ? this.width / 2 - place.x * scale : this.view.offsetX;
+    this.setViewport({ scale, offsetX: x, offsetY: this.height / 2 - (place.y + top) * scale });
   }
 
   /** Call after the document changed. */
@@ -207,6 +245,7 @@ export class CanvasEngine {
         this.view = { scale: Math.max(0.3, Math.min(1, w / 1240)), offsetX: 0, offsetY: 0 };
         this.viewChanged();
       } else this.resetView();
+      if (this.options.place) this.restore(this.options.place);
     } else this.viewChanged();
     this.render();
   }

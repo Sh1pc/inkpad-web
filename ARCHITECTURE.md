@@ -28,6 +28,10 @@ PWA для iPad (Vite 8, TypeScript, Preact; холст — чистый Canvas 
 - **Хранилище**: `FileStore { read, write(writes[]) атомарно, list(prefix) }`, пути как на Android: `library.json`, `pages/<id>.inkp`, `assets/<имя>`.
   Перед каждой записью `library.json` перечитывается под общей блокировкой, поэтому две вкладки не затирают друг друга.
   Файлы PDF и аудио удаляются вместе с последней ссылкой на них.
+  Во время записи лекции звук пишется частями в `recording/<id>/`; после сбоя `recoverRecordings` собирает их при запуске (`lecture/drafts.ts`).
+  Миниатюры фонов лежат в `thumbs/<файл>/<страница>`, в резервную копию не входят.
+- **Общие с Android поля**: `lastPlace` (точка в центре экрана; `scale` в физических пикселях, `null` = по ширине),
+  `sidePdfs`, `pdfLinks` (`pdfPage` с нуля, `pdfY` — доля высоты страницы, `file: null` = текущий `sidePdf`).
 - **Движок**: `new CanvasEngine(div, host: EngineHost)`; `refresh()`, `resetView()`, `scrollToPage(i)`, `setDark()`, `viewport`, `setViewport()`.
   Слои: готовое (тайлы 512×512) / живой штрих + хвост-предсказание / overlay.
 - **Инструмент** (`tools/types.ts`): `ToolDefinition { id, title, icon, kind, defaultStyle, widthRange, hasColor, begin(env, first) }`,

@@ -33,8 +33,8 @@ export function FileActions({ open }: { open(id: string): void }) {
     setMessage({ text: 'Восстанавливаю…' });
     await new Promise((done) => setTimeout(done, 50));
     try {
-      const count = await repository.importBackup(new Uint8Array(await file.arrayBuffer()));
-      setMessage({ text: `Добавлено тетрадей: ${count}` });
+      const { notebooks, lost } = await repository.importBackup(new Uint8Array(await file.arrayBuffer()));
+      setMessage({ text: `Добавлено тетрадей: ${notebooks}${lost.length > 0 ? `. Не удалось прочитать: ${lost.join('; ')}` : ''}`, error: lost.length > 0 });
     } catch (e) {
       fail('Это не похоже на копию Inkpad (.inkpad)')(e);
     }
